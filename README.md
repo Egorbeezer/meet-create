@@ -1,47 +1,55 @@
-# AI Retro Facilitator — RAG + Miro + Ollama
+---
+title: AI Retro Facilitator
+emoji: 🧠
+colorFrom: blue
+colorTo: indigo
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
+# AI Retro Facilitator — RAG + Miro + Multi-LLM Failover
 
 Сервис сборки и фасилитации командных ретроспектив на базе методики Эстер Дерби (`retro.md`) и базы из 77 шаблонов досок Miro (выгруженных из Notion).
+
+## Возможности
+- **Умный диалог-фасилитатор**: ведёт по 5 шагам Эстер Дерби (контекст → цели → профиль команды → форматы → сценарий).
+- **RAG по 77 доскам Miro**: семантический поиск (`ChromaDB` + `intfloat/multilingual-e5-small`) с фильтрацией по категориям, прямыми ссылками на доски и `.rtb`-бэкапами.
+- **Промт для Miro AI / Miro MCP**: генерация готового промта для автоматической сборки доски со всеми фреймами и стикерами.
+- **Скрипт фасилитатора (`.md`)**: выгрузка готового плана сессии с таймингами, действиями и дословными репликами.
+- **Multi-Provider LLM Failover**: автоматическое переключение `Groq → Google Gemini → OpenRouter → Ollama` при исчерпании бесплатных лимитов (HTTP 429).
 
 ## Архитектура
 
 ```mermaid
 flowchart LR
-    U["Пользователь (Web UI)"] -->|SSE Chat| API["FastAPI Backend"]
+    U["Пользователь (Web UI)"] -->|SSE Chat & Export| API["FastAPI Backend"]
     API --> AG["RetroFacilitator (Agent)"]
     AG -->|Query + Category Filter| RAG["ChromaDB + multilingual-e5-small"]
     RAG -->|Top-K Miro Boards + Backup URLs| AG
-    AG -->|Static System Prompt + RAG Context| LLM["Ollama (qwen2.5:3b) / OpenAI API"]
+    AG -->|Static System Prompt + RAG Context| LLM["Failover Router: Groq -> Gemini -> OpenRouter -> Ollama"]
     LLM -->|Streaming Tokens| U
 ```
 
-## Ключевые инженерные решения
-1. **ETL из Notion (`scripts/fetch_notion_boards.py`)**: динамическое чтение схемы коллекции через внутреннее JSON API Notion (`/api/v3/loadPageChunk` + `/api/v3/queryCollection`) без хрупкого HTML-парсинга.
-2. **Document Enrichment (`scripts/enrich_boards.py`)**: семантическое обогащение коротких метафорических названий досок (тональность, этапы Эстер Дерби, состояние команды) для высокого Recall в RAG.
-3. **Асимметричный RAG (`rag/vector_store.py`)**: `intfloat/multilingual-e5-small` с префиксами `passage:` / `query:` + фильтрация по метаданным (`category`) в ChromaDB.
-4. **Prompt Caching & Grounding (`agent/facilitator.py`)**: системный промпт `retro.md` остаётся статичным для KV-кэширования в Ollama, а найденные доски подмешиваются в текущий ход с запретом на выдумывание URL.
-5. **Streaming UX (`app/main.py`)**: Server-Sent Events мгновенно обновляют панель досок Miro и потоково выводят ответ модели.
+## Деплой на Hugging Face Spaces (бесплатно)
+1. Создайте новый Space на [huggingface.co/new-space](https://huggingface.co/new-space) с типом **Docker** (`Blank`).
+2. Привяжите этот GitHub-репозиторий или запушьте код в Space.
+3. В **Settings → Variables and secrets** добавьте один или несколько бесплатных API-ключей:
+   - `GROQ_API_KEY` (бесплатно на console.groq.com)
+   - `GEMINI_API_KEY` (бесплатно на aistudio.google.com)
+   - `OPENROUTER_API_KEY` (бесплатно на openrouter.ai)
+   - `ENABLE_OLLAMA_FALLBACK=false`
 
-## Запуск проекта
+## Локальный запуск
 
 ```bash
-# 1. Установка зависимостей
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 
-# 2. Сбор и обогащение базы + индексация в ChromaDB
 python scripts/fetch_notion_boards.py
 python scripts/enrich_boards.py
 python scripts/build_index.py
 
-# 3. Запуск локальной LLM (Ollama)
-ollama serve &
-ollama pull qwen2.5:3b
-
-# 4. Запуск веб-сервиса
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
-
-После запуска откройте:
-- Веб-интерфейс: `http://localhost:8000`
-- Swagger API Docs: `http://localhost:8000/docs`

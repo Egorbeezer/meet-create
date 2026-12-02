@@ -83,20 +83,24 @@ async def index() -> HTMLResponse:
 async def health() -> dict[str, Any]:
     store: BoardVectorStore = state["vector_store"]
     facilitator: RetroFacilitator = state["facilitator"]
+    chain = [f"{p.name}:{p.model}" for p in facilitator.llm.providers]
+    has_cloud = any(p.kind != "ollama" for p in facilitator.llm.providers)
     ollama_ok = False
-    try:
-        async with httpx.AsyncClient(timeout=3.0) as client:
-            r = await client.get(f"{facilitator.llm.base_url}/api/tags")
-            ollama_ok = r.status_code == 200
-    except Exception:
-        ollama_ok = False
+    if any(p.kind == "ollama" for p in facilitator.llm.providers):
+        try:
+            async with httpx.AsyncClient(timeout=2.0) as client:
+                r = await client.get(f"{facilitator.llm.base_url}/api/tags")
+                ollama_ok = r.status_code == 200
+        except Exception:
+            ollama_ok = False
 
     return {
         "status": "ok",
         "indexed_boards": store.collection.count(),
         "llm_provider": facilitator.llm.provider,
         "llm_model": facilitator.llm.model,
-        "ollama_reachable": ollama_ok,
+        "fallback_chain": chain,
+        "ollama_reachable": has_cloud or ollama_ok,
     }
 
 
