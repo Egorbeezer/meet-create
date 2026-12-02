@@ -282,9 +282,25 @@
     <div class="status-row">
       <span id="rag-status" class="pill">RAG: проверка...</span>
       <span id="llm-status" class="pill">LLM: проверка...</span>
+      <button class="btn-ghost" onclick="exportArtifact('miro-prompt')">Промт для Miro AI / MCP</button>
+      <button class="btn-ghost" onclick="exportArtifact('facilitator-script')">Скрипт фасилитатора (.md)</button>
       <button class="btn-ghost" onclick="resetChat()">Новый диалог</button>
     </div>
   </header>
+
+  <div id="modal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,.82); z-index:50; align-items:center; justify-content:center; padding:20px;">
+    <div style="background:var(--surface); border:1px solid var(--border); border-radius:14px; max-width:780px; width:100%; max-height:85vh; display:flex; flex-direction:column;">
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:14px 18px; border-bottom:1px solid var(--border);">
+        <strong id="modal-title" style="font-size:15px;">Результат</strong>
+        <div style="display:flex; gap:8px;">
+          <button class="btn-ghost" onclick="copyModalText()">Копировать</button>
+          <button id="download-md-btn" class="btn-ghost" style="display:none;" onclick="downloadModalMd()">Скачать .md</button>
+          <button class="btn-ghost" onclick="closeModal()">Закрыть</button>
+        </div>
+      </div>
+      <pre id="modal-body" style="padding:18px; overflow-y:auto; white-space:pre-wrap; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13px; line-height:1.55; color:var(--text);"></pre>
+    </div>
+  </div>
 
   <main class="layout">
     <section class="chat-col">
@@ -351,7 +367,57 @@
     const sendBtn = document.getElementById("send-btn");
     const boardListEl = document.getElementById("board-list");
     let history = [];
+    let latestBoards = [];
     let isStreaming = false;
+    let currentExportFilename = "retro_facilitator_script.md";
+
+    function openModal(title, text, showDownload) {
+      document.getElementById("modal-title").textContent = title;
+      document.getElementById("modal-body").textContent = text;
+      document.getElementById("download-md-btn").style.display = showDownload ? "inline-block" : "none";
+      document.getElementById("modal").style.display = "flex";
+    }
+    function closeModal() {
+      document.getElementById("modal").style.display = "none";
+    }
+    async function copyModalText() {
+      const text = document.getElementById("modal-body").textContent;
+      await navigator.clipboard.writeText(text);
+      alert("Скопировано в буфер обмена!");
+    }
+    function downloadModalMd() {
+      const text = document.getElementById("modal-body").textContent;
+      const blob = new Blob([text], { type: "text/markdown;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = currentExportFilename;
+      a.click();
+    }
+
+    async function exportArtifact(kind) {
+      const isScript = kind === "facilitator-script";
+      openModal(
+        isScript ? "Скрипт фасилитатора (.md)" : "Промт для Miro AI / MCP",
+        "Генерирую документ на основе диалога и базы досок Miro... (на CPU может занять 30–60 сек)",
+        false
+      );
+      try {
+        const resp = await fetch(`/api/export/${kind}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ history, boards: latestBoards }),
+        });
+        const data = await resp.json();
+        if (isScript) {
+          currentExportFilename = data.filename || "retro_facilitator_script.md";
+          openModal("Скрипт фасилитатора (.md)", data.script_md || "", true);
+        } else {
+          openModal("Промт для создания доски в Miro AI / MCP", data.prompt || "", false);
+        }
+      } catch (e) {
+        openModal("Ошибка", String(e), false);
+      }
+    }
 
     function escapeHtml(str) {
       return str
@@ -490,6 +556,7 @@
             } else if (line.startsWith("data: ")) {
               const payload = JSON.parse(line.slice(6));
               if (currentEvent === "boards") {
+                latestBoards = payload;
                 renderBoards(payload);
               } else if (currentEvent === "token") {
                 fullReply += payload.text;

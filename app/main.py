@@ -140,3 +140,39 @@ async def chat_stream(req: ChatRequest) -> StreamingResponse:
             "X-Accel-Buffering": "no",
         },
     )
+
+
+class ExportRequest(BaseModel):
+    history: list[ChatMessage] = Field(default_factory=list)
+    boards: list[dict[str, Any]] = Field(default_factory=list)
+
+
+@app.post("/api/export/miro-prompt")
+async def export_miro_prompt(req: ExportRequest) -> dict[str, str]:
+    facilitator: RetroFacilitator = state["facilitator"]
+    history_dicts = [m.model_dump() for m in req.history]
+    boards = req.boards
+    if not boards:
+        last_user = next(
+            (m["content"] for m in reversed(history_dicts) if m["role"] == "user"),
+            "ретроспектива спринта",
+        )
+        boards = facilitator.retrieve_boards(history_dicts[:-1], last_user, top_k=3)
+    prompt_text = await facilitator.generate_miro_build_prompt(history_dicts, boards)
+    return {"prompt": prompt_text}
+
+
+@app.post("/api/export/facilitator-script")
+async def export_facilitator_script(req: ExportRequest) -> dict[str, str]:
+    facilitator: RetroFacilitator = state["facilitator"]
+    history_dicts = [m.model_dump() for m in req.history]
+    boards = req.boards
+    if not boards:
+        last_user = next(
+            (m["content"] for m in reversed(history_dicts) if m["role"] == "user"),
+            "ретроспектива спринта",
+        )
+        boards = facilitator.retrieve_boards(history_dicts[:-1], last_user, top_k=3)
+    script_md = await facilitator.generate_facilitator_script(history_dicts, boards)
+    return {"script_md": script_md, "filename": "retro_facilitator_script.md"}
+
