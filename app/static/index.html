@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Retro Facilitator — RAG + Miro + Ollama</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #273449;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --success: #34d399;
+      --warn: #fbbf24;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-badge {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #0f172a;
+      font-weight: 800;
+      font-size: 13px;
+      padding: 5px 9px;
+      border-radius: 8px;
+    }
+    .brand h1 { font-size: 16px; font-weight: 700; }
+    .brand p { font-size: 12px; color: var(--muted); }
+    .status-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+    }
+    .pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .pill.ok { color: var(--success); border-color: rgba(52,211,153,.35); }
+    .pill.err { color: #f87171; border-color: rgba(248,113,113,.35); }
+    .btn-ghost {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+
+    .layout {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 380px;
+      min-height: 0;
+    }
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { display: none; }
+    }
+
+    /* Chat column */
+    .chat-col {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      border-right: 1px solid var(--border);
+    }
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .welcome {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+    }
+    .welcome h2 { font-size: 15px; margin-bottom: 6px; color: var(--accent); }
+    .welcome p { font-size: 13px; color: var(--muted); line-height: 1.5; margin-bottom: 12px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 7px 11px;
+      border-radius: 10px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: .15s;
+    }
+    .chip:hover { border-color: var(--accent); color: var(--accent); }
+
+    .msg {
+      max-width: 85%;
+      padding: 12px 15px;
+      border-radius: 14px;
+      font-size: 14px;
+      line-height: 1.55;
+      word-wrap: break-word;
+    }
+    .msg.user {
+      align-self: flex-end;
+      background: linear-gradient(135deg, #0284c7, #4f46e5);
+      color: #fff;
+      border-bottom-right-radius: 4px;
+    }
+    .msg.assistant {
+      align-self: flex-start;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+    }
+    .msg.assistant h3, .msg.assistant h4 { margin: 8px 0 4px; color: var(--accent); font-size: 14px; }
+    .msg.assistant ul, .msg.assistant ol { padding-left: 18px; margin: 6px 0; }
+    .msg.assistant a { color: var(--accent); text-decoration: underline; }
+    .msg.assistant code {
+      background: var(--surface-2);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 12px;
+    }
+    .typing {
+      color: var(--muted);
+      font-size: 12px;
+      font-style: italic;
+    }
+
+    .composer {
+      padding: 14px 20px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+    }
+    textarea {
+      flex: 1;
+      resize: none;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-family: inherit;
+      font-size: 14px;
+      min-height: 44px;
+      max-height: 140px;
+      outline: none;
+    }
+    textarea:focus { border-color: var(--accent); }
+    .btn-send {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #0f172a;
+      border: none;
+      font-weight: 700;
+      padding: 11px 18px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .btn-send:disabled { opacity: .5; cursor: not-allowed; }
+
+    /* Sidebar RAG */
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      background: #131c2e;
+    }
+    .sidebar-head {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .sidebar-head h3 { font-size: 14px; margin-bottom: 8px; }
+    .search-box {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .search-box input, .search-box select {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 7px 9px;
+      font-size: 12px;
+      outline: none;
+    }
+    .search-box input { flex: 1; }
+    .board-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .board-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      font-size: 12px;
+    }
+    .board-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .board-title { font-weight: 700; font-size: 13px; color: var(--text); }
+    .score {
+      background: rgba(56,189,248,.15);
+      color: var(--accent);
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+    .board-meta { color: var(--muted); margin-bottom: 6px; line-height: 1.4; }
+    .board-links { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .link-btn {
+      display: inline-block;
+      padding: 5px 9px;
+      border-radius: 7px;
+      font-size: 11px;
+      font-weight: 600;
+      text-decoration: none;
+      background: var(--surface-2);
+      color: var(--accent);
+      border: 1px solid rgba(56,189,248,.3);
+    }
+    .link-btn.backup { color: var(--success); border-color: rgba(52,211,153,.3); }
+    .link-btn:hover { filter: brightness(1.15); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-badge">RETRO AI</div>
+      <div>
+        <h1>ИИ-фасилитатор ретроспектив</h1>
+        <p>Методика Эстер Дерби (retro.md) + RAG по 77 шаблонам Miro + Ollama</p>
+      </div>
+    </div>
+    <div class="status-row">
+      <span id="rag-status" class="pill">RAG: проверка...</span>
+      <span id="llm-status" class="pill">LLM: проверка...</span>
+      <button class="btn-ghost" onclick="resetChat()">Новый диалог</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="chat-col">
+      <div id="messages" class="messages">
+        <div class="welcome">
+          <h2>Привет! Я помогу собрать ретроспективу под твою команду</h2>
+          <p>
+            Я работаю по 5 шагам Эстер Дерби: сначала уточню контекст и словарь команды,
+            цель встречи, эмоциональный фон и тайминг — а затем подберу подходящие модули и
+            реальные доски Miro из базы знаний.
+          </p>
+          <div class="chips">
+            <button class="chip" onclick="usePrompt('Привет! У нас команда разработки (6 человек, B2B SaaS). Спринты называем спринтами, задачи — тикетами. Команда устала после тяжёлого релиза, хотим спокойную ретро на 60 минут онлайн.')">
+              Усталая команда (60 мин, онлайн)
+            </button>
+            <button class="chip" onclick="usePrompt('Привет! В команде чувствуется скрытое напряжение после нескольких задержек релиза. Нужно бережно вскрыть проблемы и договориться об изменениях. Время: 90 минут.')">
+              Скрытое напряжение и риски
+            </button>
+            <button class="chip" onclick="usePrompt('Привет! Запускаем новую кросс-функциональную команду, люди ещё плохо знакомы. Нужна вовлекающая сессия на 60 минут.')">
+              Запуск новой команды
+            </button>
+            <button class="chip" onclick="usePrompt('Привет! Спринт прошёл ровно, но команда заскучала от стандартных ретро. Хотим игровой формат для поднятия энергии.')">
+              Игровой формат для энергии
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="composer">
+        <textarea id="input" rows="2" placeholder="Опиши команду, контекст спринта или ответь на вопрос фасилитатора..."></textarea>
+        <button id="send-btn" class="btn-send" onclick="sendMessage()">Отправить</button>
+      </div>
+    </section>
+
+    <aside class="sidebar">
+      <div class="sidebar-head">
+        <h3>Подобранные доски Miro (RAG)</h3>
+        <div class="search-box">
+          <input id="rag-query" type="text" placeholder="Прямой поиск по 77 доскам..." onkeydown="if(event.key==='Enter') manualSearch()" />
+          <button class="btn-ghost" onclick="manualSearch()">Найти</button>
+        </div>
+        <div class="search-box">
+          <select id="rag-category" onchange="manualSearch()" style="width:100%">
+            <option value="">Все категории</option>
+            <option value="Ретроспектива">Ретроспектива</option>
+            <option value="Разминка / чек-ин">Разминка / чек-ин</option>
+            <option value="Запуск команды">Запуск команды</option>
+            <option value="Футуроспектива">Футуроспектива</option>
+            <option value="Инструмент фасилитации">Инструмент фасилитации</option>
+          </select>
+        </div>
+      </div>
+      <div id="board-list" class="board-list">
+        <div style="color: var(--muted); font-size: 12px;">
+          Здесь автоматически появятся релевантные шаблоны Miro по ходу диалога, или введи запрос в поиск выше.
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const messagesEl = document.getElementById("messages");
+    const inputEl = document.getElementById("input");
+    const sendBtn = document.getElementById("send-btn");
+    const boardListEl = document.getElementById("board-list");
+    let history = [];
+    let isStreaming = false;
+
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function renderMarkdown(md) {
+      let html = escapeHtml(md);
+      html = html.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+      html = html.replace(/(^|[^"'>])(https?:\/\/[^\s<]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
+      html = html.replace(/^### (.+)$/gm, "<h3>$1</h3>");
+      html = html.replace(/^## (.+)$/gm, "<h3>$1</h3>");
+      html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
+      html = html.replace(/^\s*[-*] (.+)$/gm, "<li>$1</li>");
+      html = html.replace(/(<li>.*<\/li>\n?)+/g, m => `<ul>${m}</ul>`);
+      html = html.replace(/\n/g, "<br>");
+      return html;
+    }
+
+    function addMessage(role, text) {
+      const div = document.createElement("div");
+      div.className = `msg ${role}`;
+      div.innerHTML = role === "user" ? escapeHtml(text).replace(/\n/g, "<br>") : renderMarkdown(text);
+      messagesEl.appendChild(div);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      return div;
+    }
+
+    function renderBoards(boards) {
+      if (!boards || !boards.length) {
+        boardListEl.innerHTML = '<div style="color:var(--muted);font-size:12px;">Подходящие доски не найдены.</div>';
+        return;
+      }
+      boardListEl.innerHTML = boards.map(b => {
+        const pct = Math.round((b.similarity || 0) * 100);
+        return `
+          <div class="board-card">
+            <div class="board-top">
+              <div class="board-title">${escapeHtml(b.title)}</div>
+              <span class="score">${pct}%</span>
+            </div>
+            <div class="board-meta">
+              <div><strong>Категория:</strong> ${escapeHtml(b.category || "—")}</div>
+              <div><strong>Тон:</strong> ${escapeHtml(b.tone || "—")}</div>
+              <div><strong>Зачем:</strong> ${escapeHtml(b.best_for || "—")}</div>
+            </div>
+            <div class="board-links">
+              ${b.miro_url ? `<a class="link-btn" href="${b.miro_url}" target="_blank" rel="noopener">Открыть в Miro</a>` : ""}
+              ${b.backup_url ? `<a class="link-btn backup" href="${b.backup_url}" target="_blank" rel="noopener">Бэкап (.rtb)</a>` : ""}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function checkHealth() {
+      try {
+        const r = await fetch("/api/health");
+        const data = await r.json();
+        const ragEl = document.getElementById("rag-status");
+        const llmEl = document.getElementById("llm-status");
+        ragEl.textContent = `RAG: ${data.indexed_boards} досок`;
+        ragEl.className = "pill ok";
+        if (data.ollama_reachable || data.llm_provider !== "ollama") {
+          llmEl.textContent = `LLM: ${data.llm_model}`;
+          llmEl.className = "pill ok";
+        } else {
+          llmEl.textContent = `LLM: ${data.llm_model} (офлайн)`;
+          llmEl.className = "pill err";
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    async function manualSearch() {
+      const q = document.getElementById("rag-query").value.trim();
+      const cat = document.getElementById("rag-category").value;
+      if (!q) return;
+      const params = new URLSearchParams({ q, top_k: "6" });
+      if (cat) params.set("category", cat);
+      const r = await fetch(`/api/boards/search?${params.toString()}`);
+      const data = await r.json();
+      renderBoards(data.boards);
+    }
+
+    function usePrompt(text) {
+      inputEl.value = text;
+      sendMessage();
+    }
+
+    function resetChat() {
+      history = [];
+      const welcome = messagesEl.querySelector(".welcome");
+      messagesEl.innerHTML = "";
+      if (welcome) messagesEl.appendChild(welcome);
+    }
+
+    async function sendMessage() {
+      const text = inputEl.value.trim();
+      if (!text || isStreaming) return;
+      isStreaming = true;
+      sendBtn.disabled = true;
+      inputEl.value = "";
+
+      addMessage("user", text);
+      const assistantDiv = addMessage("assistant", "");
+      assistantDiv.innerHTML = '<span class="typing">Думаю и подбираю доски... (первый запрос на CPU может занять 1–2 мин из-за чтения промпта)</span>';
+
+      let fullReply = "";
+      try {
+        const resp = await fetch("/api/chat/stream", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: text, history, top_k: 4 }),
+        });
+
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder("utf-8");
+        let buffer = "";
+        let currentEvent = "message";
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || "";
+
+          for (const line of lines) {
+            if (line.startsWith("event: ")) {
+              currentEvent = line.slice(7).trim();
+            } else if (line.startsWith("data: ")) {
+              const payload = JSON.parse(line.slice(6));
+              if (currentEvent === "boards") {
+                renderBoards(payload);
+              } else if (currentEvent === "token") {
+                fullReply += payload.text;
+                assistantDiv.innerHTML = renderMarkdown(fullReply);
+                messagesEl.scrollTop = messagesEl.scrollHeight;
+              } else if (currentEvent === "error") {
+                assistantDiv.innerHTML = `<span style="color:#f87171">Ошибка: ${escapeHtml(payload.error)}</span>`;
+              }
+            }
+          }
+        }
+
+        if (fullReply) {
+          history.push({ role: "user", content: text });
+          history.push({ role: "assistant", content: fullReply });
+        }
+      } catch (err) {
+        assistantDiv.innerHTML = `<span style="color:#f87171">Ошибка сети: ${escapeHtml(String(err))}</span>`;
+      } finally {
+        isStreaming = false;
+        sendBtn.disabled = false;
+      }
+    }
+
+    inputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        sendMessage();
+      }
+    });
+
+    checkHealth();
+  </script>
+</body>
+</html>
