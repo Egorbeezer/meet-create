@@ -1,46 +1,42 @@
----
-title: AI Retro Facilitator
-emoji: 🧠
-colorFrom: blue
-colorTo: indigo
-sdk: docker
-app_port: 7860
-pinned: false
----
-
 # AI Retro Facilitator — RAG + Miro + Multi-LLM Failover
 
 Сервис сборки и фасилитации командных ретроспектив на базе методики Эстер Дерби (`retro.md`) и базы из 77 шаблонов досок Miro (выгруженных из Notion).
 
 ## Возможности
 - **Умный диалог-фасилитатор**: ведёт по 5 шагам Эстер Дерби (контекст → цели → профиль команды → форматы → сценарий).
-- **RAG по 77 доскам Miro**: семантический поиск (`ChromaDB` + `intfloat/multilingual-e5-small`) с фильтрацией по категориям, прямыми ссылками на доски и `.rtb`-бэкапами.
+- **Двухрежимный RAG по 77 доскам Miro**:
+  - `RAG_MODE=light` (облако, **< 100 МБ RAM**, без PyTorch): гибрид BM25 + символьные 3–4-граммы для русской морфологии.
+  - `RAG_MODE=chroma` (локально): векторный поиск `ChromaDB` + `intfloat/multilingual-e5-small`.
 - **Промт для Miro AI / Miro MCP**: генерация готового промта для автоматической сборки доски со всеми фреймами и стикерами.
 - **Скрипт фасилитатора (`.md`)**: выгрузка готового плана сессии с таймингами, действиями и дословными репликами.
-- **Multi-Provider LLM Failover**: автоматическое переключение `Groq → Google Gemini → OpenRouter → Ollama` при исчерпании бесплатных лимитов (HTTP 429).
+- **Multi-Provider LLM Failover**: автоматическое переключение `YandexGPT → DeepSeek → Groq → Gemini → OpenRouter → Ollama`.
 
-## Архитектура
+## Деплой в Yandex Cloud (Serverless Containers, Free Tier)
 
-```mermaid
-flowchart LR
-    U["Пользователь (Web UI)"] -->|SSE Chat & Export| API["FastAPI Backend"]
-    API --> AG["RetroFacilitator (Agent)"]
-    AG -->|Query + Category Filter| RAG["ChromaDB + multilingual-e5-small"]
-    RAG -->|Top-K Miro Boards + Backup URLs| AG
-    AG -->|Static System Prompt + RAG Context| LLM["Failover Router: Groq -> Gemini -> OpenRouter -> Ollama"]
-    LLM -->|Streaming Tokens| U
+Лёгкий `Dockerfile` собирается в образ ~180 МБ и потребляет < 100 МБ RAM.
+
+```bash
+# 1. Авторизация в Yandex Cloud CLI и сборка образа в Container Registry
+yc container registry create --name meet-create-reg
+yc container registry configure-docker
+
+docker build -t cr.yandex/<REGISTRY_ID>/meet-create:latest .
+docker push cr.yandex/<REGISTRY_ID>/meet-create:latest
+
+# 2. Создание и деплой Serverless Container (порт 8080)
+yc serverless container create --name meet-create
+yc serverless container revision deploy \
+  --container-name meet-create \
+  --image cr.yandex/<REGISTRY_ID>/meet-create:latest \
+  --cores 1 --memory 512MB --concurrency 4 --execution-timeout 60s \
+  --service-account-id <SERVICE_ACCOUNT_ID> \
+  --environment RAG_MODE=light,ENABLE_OLLAMA_FALLBACK=false,YANDEX_API_KEY=<KEY>,YANDEX_FOLDER_ID=<FOLDER_ID>
+
+# 3. Сделать контейнер публичным (доступным по ссылке для всех)
+yc serverless container allow-unauthenticated-invoke meet-create
 ```
 
-## Деплой на Hugging Face Spaces (бесплатно)
-1. Создайте новый Space на [huggingface.co/new-space](https://huggingface.co/new-space) с типом **Docker** (`Blank`).
-2. Привяжите этот GitHub-репозиторий или запушьте код в Space.
-3. В **Settings → Variables and secrets** добавьте один или несколько бесплатных API-ключей:
-   - `GROQ_API_KEY` (бесплатно на console.groq.com)
-   - `GEMINI_API_KEY` (бесплатно на aistudio.google.com)
-   - `OPENROUTER_API_KEY` (бесплатно на openrouter.ai)
-   - `ENABLE_OLLAMA_FALLBACK=false`
-
-## Локальный запуск
+## Локальный запуск (с ChromaDB + Ollama)
 
 ```bash
 python3 -m venv .venv
@@ -51,5 +47,5 @@ python scripts/fetch_notion_boards.py
 python scripts/enrich_boards.py
 python scripts/build_index.py
 
-uvicorn app.main:app --host 0.0.0.0 --port 8000
+RAG_MODE=chroma uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```

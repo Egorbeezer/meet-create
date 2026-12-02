@@ -83,7 +83,7 @@ class RetroFacilitator:
         messages: list[dict[str, str]] = [{"role": "system", "content": system_content}]
         messages.extend(history[-12:])
 
-        rag_context = BoardVectorStore.format_context_for_llm(boards)
+        rag_context = LightweightBoardStore.format_context_for_llm(boards)
         augmented_user_message = (
             f"{user_message}\n\n"
             f"<retrieved_miro_boards>\n{rag_context}\n</retrieved_miro_boards>"
@@ -124,7 +124,7 @@ class RetroFacilitator:
         dialogue_summary = "\n".join(
             f"{m['role'].upper()}: {m['content']}" for m in history[-10:]
         )
-        boards_info = BoardVectorStore.format_context_for_llm(boards)
+        boards_info = LightweightBoardStore.format_context_for_llm(boards)
         system = (
             "Ты — эксперт по автоматизации досок Miro (Miro AI и Miro MCP Server). "
             "На основе диалога фасилитатора и подобранных шаблонов напиши чёткий, готовый к копированию ПРОМТ "
@@ -157,7 +157,7 @@ class RetroFacilitator:
         dialogue_summary = "\n".join(
             f"{m['role'].upper()}: {m['content']}" for m in history[-12:]
         )
-        boards_info = BoardVectorStore.format_context_for_llm(boards)
+        boards_info = LightweightBoardStore.format_context_for_llm(boards)
         system = (
             "Ты — старший Agile-коуч. Составь подробный, готовый к проведению сессии СКРИПТ ФАСИЛИТАТОРА в формате Markdown.\n"
             "Обязательные разделы документа:\n"

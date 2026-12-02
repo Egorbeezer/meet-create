@@ -40,6 +40,33 @@ def build_provider_chain() -> list[ProviderConfig]:
     """Собирает цепочку провайдеров по приоритету из переменных окружения."""
     chain: list[ProviderConfig] = []
 
+    yandex_key = os.getenv("YANDEX_API_KEY", "").strip()
+    yandex_folder = os.getenv("YANDEX_FOLDER_ID", "").strip()
+    if yandex_key and yandex_folder:
+        chain.append(
+            ProviderConfig(
+                name="yandexgpt",
+                kind="openai_compatible",
+                base_url="https://llm.api.cloud.yandex.net",
+                model=os.getenv(
+                    "YANDEX_MODEL", f"gpt://{yandex_folder}/yandexgpt-lite/latest"
+                ),
+                api_key=yandex_key,
+            )
+        )
+
+    deepseek_key = os.getenv("DEEPSEEK_API_KEY", "").strip()
+    if deepseek_key:
+        chain.append(
+            ProviderConfig(
+                name="deepseek",
+                kind="openai_compatible",
+                base_url="https://api.deepseek.com",
+                model=os.getenv("DEEPSEEK_MODEL", "deepseek-chat"),
+                api_key=deepseek_key,
+            )
+        )
+
     groq_key = os.getenv("GROQ_API_KEY", "").strip()
     if groq_key:
         chain.append(

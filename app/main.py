@@ -30,7 +30,7 @@ sys.path.insert(0, str(BASE_DIR))
 
 from agent.facilitator import RetroFacilitator  # noqa: E402
 from agent.llm_client import LLMClient  # noqa: E402
-from rag.vector_store import BoardVectorStore  # noqa: E402
+from rag import get_board_store  # noqa: E402
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -39,7 +39,7 @@ state: dict[str, Any] = {}
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    vector_store = BoardVectorStore()
+    vector_store = get_board_store()
     if vector_store.collection.count() == 0:
         vector_store.build_index()
     llm_client = LLMClient()
