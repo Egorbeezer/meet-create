@@ -11,7 +11,21 @@
 - **Скрипт фасилитатора (`.md`)**: выгрузка готового плана сессии с таймингами, действиями и дословными репликами.
 - **Multi-Provider LLM Failover**: автоматическое переключение `YandexGPT → DeepSeek → Groq → Gemini → OpenRouter → Ollama`.
 
-## Деплой в Yandex Cloud (Serverless Containers, Free Tier)
+## Автодеплой в Yandex Cloud через GitHub Actions (CI/CD)
+
+В репозитории настроен workflow [`.github/workflows/deploy-yc.yml`](.github/workflows/deploy-yc.yml), который при каждом `git push` в `main` (или вручную через кнопку **Run workflow**) собирает Docker-образ и выкатывает новую ревизию в **Yandex Cloud Serverless Containers**.
+
+Что нужно сделать один раз:
+1. В Yandex Cloud создать (или переиспользовать) **Container Registry**, **Serverless Container** с именем `meet-create` (и включить ему публичный доступ) и **Сервисный аккаунт** с ролями `container-registry.images.pusher`, `container-registry.images.puller`, `serverless.containers.editor`.
+2. Создать JSON-ключ для сервисного аккаунта.
+3. В GitHub открыть **Settings → Secrets and variables → Actions** и добавить **Repository secrets**:
+   - `YC_SA_JSON_CREDENTIALS` — содержимое JSON-ключа сервисного аккаунта
+   - `YC_SA_ID` — ID этого сервисного аккаунта
+   - `YC_FOLDER_ID` — ID каталога Yandex Cloud
+   - `YC_REGISTRY_ID` — ID вашего Container Registry
+   - Один или несколько LLM-ключей: `YANDEX_API_KEY`, `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY` (опционально `GROQ_API_KEY`, `GEMINI_API_KEY`).
+
+## Ручной деплой в Yandex Cloud (через Cloud Shell / yc CLI)
 
 Лёгкий `Dockerfile` собирается в образ ~180 МБ и потребляет < 100 МБ RAM.
 
