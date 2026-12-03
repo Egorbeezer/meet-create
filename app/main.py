@@ -207,6 +207,7 @@ async def chat_stream(req: ChatRequest) -> StreamingResponse:
 class ExportRequest(BaseModel):
     history: list[ChatMessage] = Field(default_factory=list)
     boards: list[dict[str, Any]] = Field(default_factory=list)
+    miro_prompt: str | None = None
 
 
 @app.post("/api/export/miro-prompt")
@@ -235,6 +236,15 @@ async def export_facilitator_script(req: ExportRequest) -> dict[str, str]:
             "ретроспектива спринта",
         )
         boards = facilitator.retrieve_boards(history_dicts[:-1], last_user, top_k=3)
-    script_md = await facilitator.generate_facilitator_script(history_dicts, boards)
-    return {"script_md": script_md, "filename": "retro_facilitator_script.md"}
+    miro_prompt = (req.miro_prompt or "").strip()
+    if not miro_prompt:
+        miro_prompt = await facilitator.generate_miro_build_prompt(history_dicts, boards)
+    script_md = await facilitator.generate_facilitator_script(
+        history_dicts, boards, miro_prompt=miro_prompt
+    )
+    return {
+        "script_md": script_md,
+        "filename": "retro_facilitator_script.md",
+        "miro_prompt": miro_prompt,
+    }
 
