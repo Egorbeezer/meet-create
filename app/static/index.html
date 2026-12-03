@@ -489,8 +489,6 @@
       </div>
     </div>
     <div class="header-actions">
-      <span id="rag-status" class="pill">RAG: ...</span>
-      <span id="llm-status" class="pill">LLM: ...</span>
       <button class="btn-ghost" onclick="createNewTab()">+ Новый диалог</button>
       <button id="theme-toggle" class="btn-ghost icon-btn" onclick="toggleTheme()" title="Переключить тему" aria-label="Переключить тему"></button>
     </div>
@@ -840,27 +838,6 @@
       return div;
     }
 
-    async function checkHealth() {
-      try {
-        const r = await fetch("/api/health");
-        const data = await r.json();
-        const ragEl = document.getElementById("rag-status");
-        const llmEl = document.getElementById("llm-status");
-        ragEl.textContent = `RAG: ${data.indexed_boards}`;
-        ragEl.className = "pill ok";
-        const shortModel = (data.llm_model || "").split("/").slice(-2).join("/");
-        if (data.ollama_reachable || data.llm_provider !== "ollama") {
-          llmEl.textContent = `LLM: ${data.llm_provider} (${shortModel})`;
-          llmEl.className = "pill ok";
-        } else {
-          llmEl.textContent = `LLM: ${shortModel} (офлайн)`;
-          llmEl.className = "pill err";
-        }
-      } catch (e) {
-        console.error(e);
-      }
-    }
-
     function clearQuickReplies() {
       quickRepliesEl.innerHTML = "";
       quickRepliesEl.classList.remove("visible");
@@ -1031,7 +1008,6 @@
     updateThemeIcon();
     loadSessions();
     renderActiveSession();
-    checkHealth();
   </script>
 </body>
 </html>
