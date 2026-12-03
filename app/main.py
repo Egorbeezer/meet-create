@@ -56,7 +56,7 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="AI Retro Facilitator (RAG + Miro + Ollama)",
+    title="Мит-Крит",
     description="Сервис сборки ретроспектив на базе 77 шаблонов Miro и методики Эстер Дерби.",
     version="1.0.0",
     lifespan=lifespan,
