@@ -210,6 +210,37 @@
       font-size: 13px;
     }
     .typing { color: var(--muted); font-size: 13.5px; }
+    .typing-dots {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 2px;
+    }
+    .typing-dots span {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--muted);
+      animation: dotPulse 1.2s infinite ease-in-out;
+    }
+    .typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+    .typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes dotPulse {
+      0%, 80%, 100% { opacity: 0.25; transform: scale(0.85); }
+      40% { opacity: 1; transform: scale(1); }
+    }
+    .typing-cursor {
+      display: inline-block;
+      width: 2px;
+      height: 1.05em;
+      background: var(--text);
+      vertical-align: text-bottom;
+      margin-left: 2px;
+      animation: blinkCursor 0.8s steps(2, start) infinite;
+    }
+    @keyframes blinkCursor {
+      to { opacity: 0; }
+    }
 
     /* Bottom Dock (Quick Replies + Composer) */
     .chat-dock {
@@ -747,9 +778,40 @@
 
       addMessage("user", text);
       const assistantDiv = addMessage("assistant", "");
-      assistantDiv.innerHTML = '<span class="typing">Думаю...</span>';
+      assistantDiv.innerHTML = '<div class="typing-dots"><span></span><span></span><span></span></div>';
 
       let fullReply = "";
+      let pendingChars = "";
+      let displayedReply = "";
+      let streamDone = false;
+      let pendingQuickReplies = null;
+      let streamError = null;
+
+      const finishTypingPromise = new Promise((resolve) => {
+        const timer = setInterval(() => {
+          if (pendingChars.length > 0) {
+            // Средняя скорость живого набора (~55–75 симв/сек), с плавным ускорением на длинных ответах
+            const step = pendingChars.length > 400
+              ? Math.ceil(pendingChars.length / 60)
+              : (Math.random() < 0.35 ? 1 : 2);
+            displayedReply += pendingChars.slice(0, step);
+            pendingChars = pendingChars.slice(step);
+            assistantDiv.innerHTML = renderMarkdown(displayedReply) + '<span class="typing-cursor"></span>';
+            messagesScrollEl.scrollTop = messagesScrollEl.scrollHeight;
+          } else if (streamDone) {
+            clearInterval(timer);
+            if (!streamError && displayedReply) {
+              assistantDiv.innerHTML = renderMarkdown(displayedReply);
+            }
+            if (pendingQuickReplies) {
+              renderQuickReplies(pendingQuickReplies);
+            }
+            messagesScrollEl.scrollTop = messagesScrollEl.scrollHeight;
+            resolve();
+          }
+        }, 26);
+      });
+
       try {
         const resp = await fetch("/api/chat/stream", {
           method: "POST",
@@ -779,22 +841,28 @@
                 renderBoards(payload);
               } else if (currentEvent === "token") {
                 fullReply += payload.text;
-                assistantDiv.innerHTML = renderMarkdown(fullReply);
-                messagesScrollEl.scrollTop = messagesScrollEl.scrollHeight;
+                pendingChars += payload.text;
               } else if (currentEvent === "quick_replies") {
-                renderQuickReplies(payload);
+                pendingQuickReplies = payload;
               } else if (currentEvent === "error") {
+                streamError = payload.error;
                 assistantDiv.innerHTML = `<span style="color:var(--err)">Ошибка: ${escapeHtml(payload.error)}</span>`;
               }
             }
           }
         }
 
+        streamDone = true;
+        await finishTypingPromise;
+
         if (fullReply) {
           history.push({ role: "user", content: text });
           history.push({ role: "assistant", content: fullReply });
         }
       } catch (err) {
+        streamDone = true;
+        streamError = String(err);
+        await finishTypingPromise;
         assistantDiv.innerHTML = `<span style="color:var(--err)">Ошибка сети: ${escapeHtml(String(err))}</span>`;
       } finally {
         isStreaming = false;
