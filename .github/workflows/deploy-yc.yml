@@ -31,13 +31,14 @@ jobs:
           yc-sa-json-credentials: ${{ secrets.YC_SA_JSON_CREDENTIALS }}
           folder-id: ${{ secrets.YC_FOLDER_ID }}
           container-name: meet-create
-          cores: 1
-          memory: 512Mb
-          concurrency: 4
-          execution-timeout: 60s
-          service-account-id: ${{ secrets.YC_SA_ID }}
-          image: cr.yandex/${{ secrets.YC_REGISTRY_ID }}/meet-create:${{ github.sha }}
-          environment: |
+          public: true
+          revision-cores: 1
+          revision-memory: 512Mb
+          revision-concurrency: 4
+          revision-execution-timeout: 60s
+          revision-service-account-id: ${{ secrets.YC_SA_ID }}
+          revision-image-url: cr.yandex/${{ secrets.YC_REGISTRY_ID }}/meet-create:${{ github.sha }}
+          revision-env: |
             RAG_MODE=light
             ENABLE_OLLAMA_FALLBACK=false
             YANDEX_FOLDER_ID=${{ secrets.YC_FOLDER_ID }}
