@@ -28,7 +28,11 @@ from pydantic import BaseModel, Field
 BASE_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE_DIR))
 
-from agent.facilitator import RetroFacilitator  # noqa: E402
+from agent.facilitator import (  # noqa: E402
+    RetroFacilitator,
+    extract_quick_replies,
+    fallback_quick_replies,
+)
 from agent.llm_client import LLMClient  # noqa: E402
 from rag import get_board_store  # noqa: E402
 
@@ -128,10 +132,54 @@ async def chat_stream(req: ChatRequest) -> StreamingResponse:
     async def event_generator():
         # 1. Мгновенно отправляем найденные RAG-ом доски Miro
         yield f"event: boards\ndata: {json.dumps(boards, ensure_ascii=False)}\n\n"
-        # 2. Потоково отправляем токены ответа LLM
+        # 2. Потоково отправляем токены ответа LLM, скрывая служебный блок <quick_replies>
+        tag_open = "<quick_replies"
+        raw_buffer = ""
+        sent_len = 0
+        in_quick_replies = False
         try:
             async for chunk in token_stream:
-                yield f"event: token\ndata: {json.dumps({'text': chunk}, ensure_ascii=False)}\n\n"
+                raw_buffer += chunk
+                if in_quick_replies:
+                    continue
+
+                lower_buf = raw_buffer.lower()
+                tag_idx = lower_buf.find(tag_open)
+                if tag_idx != -1:
+                    if tag_idx > sent_len:
+                        to_send = raw_buffer[sent_len:tag_idx].rstrip()
+                        if to_send:
+                            yield f"event: token\ndata: {json.dumps({'text': to_send}, ensure_ascii=False)}\n\n"
+                    sent_len = tag_idx
+                    in_quick_replies = True
+                    continue
+
+                # Удерживаем возможный неполный префикс тега "<quick_replies" в конце буфера
+                hold_back = 0
+                tail_lower = lower_buf[sent_len:]
+                max_prefix = min(len(tail_lower), len(tag_open) - 1)
+                for k in range(max_prefix, 0, -1):
+                    if tag_open.startswith(tail_lower[-k:]):
+                        hold_back = k
+                        break
+
+                safe_end = len(raw_buffer) - hold_back
+                if safe_end > sent_len:
+                    to_send = raw_buffer[sent_len:safe_end]
+                    sent_len = safe_end
+                    yield f"event: token\ndata: {json.dumps({'text': to_send}, ensure_ascii=False)}\n\n"
+
+            if not in_quick_replies and sent_len < len(raw_buffer):
+                to_send = raw_buffer[sent_len:]
+                if to_send:
+                    yield f"event: token\ndata: {json.dumps({'text': to_send}, ensure_ascii=False)}\n\n"
+
+            clean_text, options = extract_quick_replies(raw_buffer)
+            if not options:
+                options = fallback_quick_replies(clean_text)
+            if options:
+                yield f"event: quick_replies\ndata: {json.dumps(options, ensure_ascii=False)}\n\n"
+
             yield "event: done\ndata: {}\n\n"
         except Exception as exc:
             yield f"event: error\ndata: {json.dumps({'error': str(exc)}, ensure_ascii=False)}\n\n"

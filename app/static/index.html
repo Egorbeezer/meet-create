@@ -194,6 +194,40 @@
     }
     .btn-send:disabled { opacity: .5; cursor: not-allowed; }
 
+    .quick-replies {
+      display: none;
+      flex-wrap: wrap;
+      gap: 7px;
+      padding: 10px 16px;
+      background: #162033;
+      border-top: 1px solid var(--border);
+      max-height: 150px;
+      overflow-y: auto;
+    }
+    .quick-replies.visible { display: flex; }
+    .quick-replies-label {
+      width: 100%;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 2px;
+    }
+    .quick-reply-btn {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 11px;
+      border-radius: 10px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: .15s;
+      text-align: left;
+    }
+    .quick-reply-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+    }
+
     /* Sidebar RAG */
     .sidebar {
       display: flex;
@@ -329,6 +363,8 @@
         </div>
       </div>
 
+      <div id="quick-replies" class="quick-replies"></div>
+
       <div class="composer">
         <textarea id="input" rows="2" placeholder="Опиши команду, контекст спринта или ответь на вопрос фасилитатора..."></textarea>
         <button id="send-btn" class="btn-send" onclick="sendMessage()">Отправить</button>
@@ -366,6 +402,7 @@
     const inputEl = document.getElementById("input");
     const sendBtn = document.getElementById("send-btn");
     const boardListEl = document.getElementById("board-list");
+    const quickRepliesEl = document.getElementById("quick-replies");
     let history = [];
     let latestBoards = [];
     let isStreaming = false;
@@ -507,6 +544,37 @@
       renderBoards(data.boards);
     }
 
+    function clearQuickReplies() {
+      quickRepliesEl.innerHTML = "";
+      quickRepliesEl.classList.remove("visible");
+    }
+
+    function renderQuickReplies(options) {
+      clearQuickReplies();
+      if (!Array.isArray(options) || !options.length) return;
+      const label = document.createElement("div");
+      label.className = "quick-replies-label";
+      label.textContent = "Быстрые ответы (клик — отправить, Shift+клик — подставить в поле ввода):";
+      quickRepliesEl.appendChild(label);
+
+      options.forEach((opt) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "quick-reply-btn";
+        btn.textContent = opt;
+        btn.addEventListener("click", (e) => {
+          if (e.shiftKey) {
+            inputEl.value = opt;
+            inputEl.focus();
+          } else {
+            usePrompt(opt);
+          }
+        });
+        quickRepliesEl.appendChild(btn);
+      });
+      quickRepliesEl.classList.add("visible");
+    }
+
     function usePrompt(text) {
       inputEl.value = text;
       sendMessage();
@@ -514,6 +582,7 @@
 
     function resetChat() {
       history = [];
+      clearQuickReplies();
       const welcome = messagesEl.querySelector(".welcome");
       messagesEl.innerHTML = "";
       if (welcome) messagesEl.appendChild(welcome);
@@ -525,6 +594,7 @@
       isStreaming = true;
       sendBtn.disabled = true;
       inputEl.value = "";
+      clearQuickReplies();
 
       addMessage("user", text);
       const assistantDiv = addMessage("assistant", "");
@@ -562,6 +632,8 @@
                 fullReply += payload.text;
                 assistantDiv.innerHTML = renderMarkdown(fullReply);
                 messagesEl.scrollTop = messagesEl.scrollHeight;
+              } else if (currentEvent === "quick_replies") {
+                renderQuickReplies(payload);
               } else if (currentEvent === "error") {
                 assistantDiv.innerHTML = `<span style="color:#f87171">Ошибка: ${escapeHtml(payload.error)}</span>`;
               }
