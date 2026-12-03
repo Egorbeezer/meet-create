@@ -17,6 +17,7 @@ from typing import Any
 
 from agent.llm_client import LLMClient
 from rag import get_board_store
+from rag.light_store import LightweightBoardStore
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_PROMPT_PATH = BASE_DIR / "retro.md"
