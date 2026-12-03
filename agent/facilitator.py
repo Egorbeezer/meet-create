@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from agent.llm_client import LLMClient
-from rag.vector_store import BoardVectorStore
+from rag import get_board_store
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_PROMPT_PATH = BASE_DIR / "retro.md"
@@ -35,11 +35,11 @@ RAG_GROUNDING_ADDENDUM = """
 class RetroFacilitator:
     def __init__(
         self,
-        vector_store: BoardVectorStore | None = None,
+        vector_store: Any | None = None,
         llm_client: LLMClient | None = None,
         prompt_path: Path = DEFAULT_PROMPT_PATH,
     ) -> None:
-        self.vector_store = vector_store or BoardVectorStore()
+        self.vector_store = vector_store or get_board_store()
         self.llm = llm_client or LLMClient()
         self.base_system_prompt = Path(prompt_path).read_text(encoding="utf-8").strip()
 
