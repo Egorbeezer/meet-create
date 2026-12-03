@@ -1,37 +1,77 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AI Retro Facilitator — RAG + Miro + Ollama</title>
+  <title>AI Retro Facilitator</title>
+  <script>
+    (function () {
+      const saved = localStorage.getItem("retro_theme");
+      const preferred = saved || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.setAttribute("data-theme", preferred);
+    })();
+  </script>
   <style>
-    :root {
-      --bg: #0f172a;
-      --surface: #1e293b;
-      --surface-2: #273449;
-      --border: #334155;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --accent-2: #818cf8;
-      --success: #34d399;
-      --warn: #fbbf24;
+    :root,
+    [data-theme="light"] {
+      --bg: #ffffff;
+      --surface: #fafafa;
+      --surface-2: #f4f4f5;
+      --border: #e4e4e7;
+      --text: #09090b;
+      --muted: #71717a;
+      --user-bg: #18181b;
+      --user-text: #fafafa;
+      --btn-bg: #18181b;
+      --btn-text: #ffffff;
+      --chip-bg: #ffffff;
+      --chip-hover: #f4f4f5;
+      --code-bg: #f4f4f5;
+      --shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
+      --ok: #16a34a;
+      --err: #dc2626;
+      --link: #2563eb;
     }
+
+    [data-theme="dark"] {
+      --bg: #09090b;
+      --surface: #111113;
+      --surface-2: #18181b;
+      --border: #27272a;
+      --text: #fafafa;
+      --muted: #a1a1aa;
+      --user-bg: #27272a;
+      --user-text: #fafafa;
+      --btn-bg: #fafafa;
+      --btn-text: #09090b;
+      --chip-bg: #18181b;
+      --chip-hover: #27272a;
+      --code-bg: #18181b;
+      --shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
+      --ok: #4ade80;
+      --err: #f87171;
+      --link: #60a5fa;
+    }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
       height: 100vh;
       display: flex;
       flex-direction: column;
+      -webkit-font-smoothing: antialiased;
     }
+
+    /* Header */
     header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 12px 20px;
-      background: var(--surface);
+      padding: 10px 18px;
+      background: var(--bg);
       border-bottom: 1px solid var(--border);
       gap: 12px;
       flex-wrap: wrap;
@@ -41,216 +81,252 @@
       align-items: center;
       gap: 10px;
     }
-    .brand-badge {
-      background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      color: #0f172a;
-      font-weight: 800;
-      font-size: 13px;
-      padding: 5px 9px;
-      border-radius: 8px;
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--text);
     }
-    .brand h1 { font-size: 16px; font-weight: 700; }
-    .brand p { font-size: 12px; color: var(--muted); }
-    .status-row {
+    .brand h1 {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    .brand p {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .header-actions {
       display: flex;
       align-items: center;
-      gap: 8px;
-      font-size: 12px;
+      gap: 6px;
+      flex-wrap: wrap;
     }
     .pill {
-      padding: 4px 10px;
+      padding: 4px 9px;
       border-radius: 999px;
       background: var(--surface-2);
       border: 1px solid var(--border);
       color: var(--muted);
+      font-size: 11px;
     }
-    .pill.ok { color: var(--success); border-color: rgba(52,211,153,.35); }
-    .pill.err { color: #f87171; border-color: rgba(248,113,113,.35); }
+    .pill.ok { color: var(--ok); }
+    .pill.err { color: var(--err); }
+
     .btn-ghost {
       background: transparent;
       border: 1px solid var(--border);
       color: var(--text);
-      padding: 6px 12px;
+      padding: 5px 10px;
       border-radius: 8px;
       cursor: pointer;
       font-size: 12px;
+      font-weight: 500;
+      transition: background .15s, border-color .15s;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
     }
-    .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+    .btn-ghost:hover { background: var(--surface-2); }
+    .icon-btn {
+      width: 30px;
+      height: 30px;
+      padding: 0;
+      justify-content: center;
+    }
 
+    /* Main Layout */
     .layout {
       flex: 1;
       display: grid;
-      grid-template-columns: 1fr 380px;
+      grid-template-columns: 1fr 340px;
       min-height: 0;
     }
-    @media (max-width: 980px) {
+    @media (max-width: 960px) {
       .layout { grid-template-columns: 1fr; }
       .sidebar { display: none; }
     }
 
-    /* Chat column */
+    /* Chat column (prompt-kit minimalist style) */
     .chat-col {
       display: flex;
       flex-direction: column;
       min-height: 0;
-      border-right: 1px solid var(--border);
+      background: var(--bg);
     }
     .messages {
       flex: 1;
       overflow-y: auto;
-      padding: 20px;
+      padding: 28px 20px 16px;
+    }
+    .messages-inner {
+      max-width: 740px;
+      margin: 0 auto;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 20px;
     }
-    .welcome {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 18px;
-    }
-    .welcome h2 { font-size: 15px; margin-bottom: 6px; color: var(--accent); }
-    .welcome p { font-size: 13px; color: var(--muted); line-height: 1.5; margin-bottom: 12px; }
-    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-    .chip {
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 7px 11px;
-      border-radius: 10px;
-      font-size: 12px;
-      cursor: pointer;
-      transition: .15s;
-    }
-    .chip:hover { border-color: var(--accent); color: var(--accent); }
 
     .msg {
-      max-width: 85%;
-      padding: 12px 15px;
-      border-radius: 14px;
-      font-size: 14px;
-      line-height: 1.55;
+      font-size: 14.5px;
+      line-height: 1.65;
       word-wrap: break-word;
     }
     .msg.user {
       align-self: flex-end;
-      background: linear-gradient(135deg, #0284c7, #4f46e5);
-      color: #fff;
-      border-bottom-right-radius: 4px;
+      max-width: 80%;
+      background: var(--user-bg);
+      color: var(--user-text);
+      padding: 10px 16px;
+      border-radius: 18px;
+      border-bottom-right-radius: 6px;
     }
     .msg.assistant {
       align-self: flex-start;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-bottom-left-radius: 4px;
-    }
-    .msg.assistant h3, .msg.assistant h4 { margin: 8px 0 4px; color: var(--accent); font-size: 14px; }
-    .msg.assistant ul, .msg.assistant ol { padding-left: 18px; margin: 6px 0; }
-    .msg.assistant a { color: var(--accent); text-decoration: underline; }
-    .msg.assistant code {
-      background: var(--surface-2);
-      padding: 1px 5px;
-      border-radius: 4px;
-      font-size: 12px;
-    }
-    .typing {
-      color: var(--muted);
-      font-size: 12px;
-      font-style: italic;
-    }
-
-    .composer {
-      padding: 14px 20px;
-      background: var(--surface);
-      border-top: 1px solid var(--border);
-      display: flex;
-      gap: 10px;
-      align-items: flex-end;
-    }
-    textarea {
-      flex: 1;
-      resize: none;
-      background: var(--bg);
+      max-width: 100%;
       color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 12px;
-      font-family: inherit;
-      font-size: 14px;
-      min-height: 44px;
-      max-height: 140px;
-      outline: none;
+      padding: 2px 0;
     }
-    textarea:focus { border-color: var(--accent); }
-    .btn-send {
-      background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      color: #0f172a;
-      border: none;
-      font-weight: 700;
-      padding: 11px 18px;
-      border-radius: 10px;
-      cursor: pointer;
+    .msg.assistant h3, .msg.assistant h4 {
+      margin: 10px 0 4px;
+      font-size: 14.5px;
+      font-weight: 600;
+    }
+    .msg.assistant ul, .msg.assistant ol {
+      padding-left: 20px;
+      margin: 6px 0;
+    }
+    .msg.assistant li { margin: 3px 0; }
+    .msg.assistant a {
+      color: var(--link);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    .msg.assistant code {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      padding: 1px 5px;
+      border-radius: 5px;
       font-size: 13px;
     }
-    .btn-send:disabled { opacity: .5; cursor: not-allowed; }
+    .typing { color: var(--muted); font-size: 13.5px; }
+
+    /* Bottom Dock (Quick Replies + Composer) */
+    .chat-dock {
+      padding: 8px 20px 20px;
+      background: var(--bg);
+    }
+    .chat-dock-inner {
+      max-width: 740px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
 
     .quick-replies {
       display: none;
       flex-wrap: wrap;
-      gap: 7px;
-      padding: 10px 16px;
-      background: #162033;
-      border-top: 1px solid var(--border);
-      max-height: 150px;
-      overflow-y: auto;
+      gap: 6px;
     }
     .quick-replies.visible { display: flex; }
     .quick-replies-label {
       width: 100%;
       font-size: 11px;
       color: var(--muted);
-      margin-bottom: 2px;
     }
     .quick-reply-btn {
-      background: var(--surface-2);
+      background: var(--chip-bg);
       border: 1px solid var(--border);
       color: var(--text);
-      padding: 6px 11px;
-      border-radius: 10px;
-      font-size: 12px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
       cursor: pointer;
-      transition: .15s;
+      transition: background .15s, border-color .15s;
       text-align: left;
+      line-height: 1.35;
     }
     .quick-reply-btn:hover {
-      border-color: var(--accent);
-      color: var(--accent);
-      background: rgba(56, 189, 248, 0.08);
+      background: var(--chip-hover);
+      border-color: var(--muted);
     }
+
+    .composer {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 8px 10px 8px 16px;
+      box-shadow: var(--shadow);
+      transition: border-color .15s;
+    }
+    .composer:focus-within {
+      border-color: var(--muted);
+    }
+    textarea {
+      flex: 1;
+      resize: none;
+      background: transparent;
+      color: var(--text);
+      border: none;
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 1.5;
+      min-height: 24px;
+      max-height: 140px;
+      padding: 4px 0;
+      outline: none;
+    }
+    textarea::placeholder { color: var(--muted); }
+    .btn-send {
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      background: var(--btn-bg);
+      color: var(--btn-text);
+      border: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: opacity .15s;
+    }
+    .btn-send:hover { opacity: .88; }
+    .btn-send:disabled { opacity: .35; cursor: not-allowed; }
 
     /* Sidebar RAG */
     .sidebar {
       display: flex;
       flex-direction: column;
       min-height: 0;
-      background: #131c2e;
+      background: var(--surface);
+      border-left: 1px solid var(--border);
     }
     .sidebar-head {
       padding: 14px 16px;
       border-bottom: 1px solid var(--border);
     }
-    .sidebar-head h3 { font-size: 14px; margin-bottom: 8px; }
+    .sidebar-head h3 {
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 10px;
+    }
     .search-box {
       display: flex;
       gap: 6px;
       margin-bottom: 8px;
     }
+    .search-box:last-child { margin-bottom: 0; }
     .search-box input, .search-box select {
       background: var(--bg);
       border: 1px solid var(--border);
       color: var(--text);
       border-radius: 8px;
-      padding: 7px 9px;
+      padding: 6px 9px;
       font-size: 12px;
       outline: none;
     }
@@ -258,13 +334,13 @@
     .board-list {
       flex: 1;
       overflow-y: auto;
-      padding: 12px 16px;
+      padding: 12px 14px;
       display: flex;
       flex-direction: column;
       gap: 10px;
     }
     .board-card {
-      background: var(--surface);
+      background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 12px;
@@ -277,105 +353,133 @@
       gap: 8px;
       margin-bottom: 6px;
     }
-    .board-title { font-weight: 700; font-size: 13px; color: var(--text); }
+    .board-title { font-weight: 600; font-size: 13px; color: var(--text); }
     .score {
-      background: rgba(56,189,248,.15);
-      color: var(--accent);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
       padding: 2px 7px;
       border-radius: 999px;
-      font-weight: 600;
+      font-weight: 500;
       font-size: 11px;
       white-space: nowrap;
     }
-    .board-meta { color: var(--muted); margin-bottom: 6px; line-height: 1.4; }
-    .board-links { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .board-meta { color: var(--muted); margin-bottom: 6px; line-height: 1.45; }
+    .board-links { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
     .link-btn {
       display: inline-block;
-      padding: 5px 9px;
+      padding: 4px 9px;
       border-radius: 7px;
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 500;
       text-decoration: none;
       background: var(--surface-2);
-      color: var(--accent);
-      border: 1px solid rgba(56,189,248,.3);
+      color: var(--text);
+      border: 1px solid var(--border);
     }
-    .link-btn.backup { color: var(--success); border-color: rgba(52,211,153,.3); }
-    .link-btn:hover { filter: brightness(1.15); }
+    .link-btn:hover { background: var(--chip-hover); }
+
+    /* Modal */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, .55);
+      backdrop-filter: blur(2px);
+      z-index: 50;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      max-width: 760px;
+      width: 100%;
+      max-height: 85vh;
+      display: flex;
+      flex-direction: column;
+      box-shadow: var(--shadow);
+    }
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+    }
+    .modal-body {
+      padding: 18px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--text);
+    }
   </style>
 </head>
 <body>
   <header>
     <div class="brand">
-      <div class="brand-badge">RETRO AI</div>
+      <div class="brand-dot"></div>
       <div>
-        <h1>ИИ-фасилитатор ретроспектив</h1>
-        <p>Методика Эстер Дерби (retro.md) + RAG по 77 шаблонам Miro + Ollama</p>
+        <h1>AI Retro Facilitator</h1>
+        <p>Методика Эстер Дерби · 77 шаблонов Miro</p>
       </div>
     </div>
-    <div class="status-row">
-      <span id="rag-status" class="pill">RAG: проверка...</span>
-      <span id="llm-status" class="pill">LLM: проверка...</span>
-      <button class="btn-ghost" onclick="exportArtifact('miro-prompt')">Промт для Miro AI / MCP</button>
-      <button class="btn-ghost" onclick="exportArtifact('facilitator-script')">Скрипт фасилитатора (.md)</button>
+    <div class="header-actions">
+      <span id="rag-status" class="pill">RAG: ...</span>
+      <span id="llm-status" class="pill">LLM: ...</span>
+      <button class="btn-ghost" onclick="exportArtifact('miro-prompt')">Промт для Miro</button>
+      <button class="btn-ghost" onclick="exportArtifact('facilitator-script')">Скрипт (.md)</button>
       <button class="btn-ghost" onclick="resetChat()">Новый диалог</button>
+      <button id="theme-toggle" class="btn-ghost icon-btn" onclick="toggleTheme()" title="Переключить тему" aria-label="Переключить тему"></button>
     </div>
   </header>
 
-  <div id="modal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,.82); z-index:50; align-items:center; justify-content:center; padding:20px;">
-    <div style="background:var(--surface); border:1px solid var(--border); border-radius:14px; max-width:780px; width:100%; max-height:85vh; display:flex; flex-direction:column;">
-      <div style="display:flex; justify-content:space-between; align-items:center; padding:14px 18px; border-bottom:1px solid var(--border);">
-        <strong id="modal-title" style="font-size:15px;">Результат</strong>
+  <div id="modal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-head">
+        <strong id="modal-title" style="font-size:14px;">Результат</strong>
         <div style="display:flex; gap:8px;">
           <button class="btn-ghost" onclick="copyModalText()">Копировать</button>
           <button id="download-md-btn" class="btn-ghost" style="display:none;" onclick="downloadModalMd()">Скачать .md</button>
           <button class="btn-ghost" onclick="closeModal()">Закрыть</button>
         </div>
       </div>
-      <pre id="modal-body" style="padding:18px; overflow-y:auto; white-space:pre-wrap; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13px; line-height:1.55; color:var(--text);"></pre>
+      <pre id="modal-body" class="modal-body"></pre>
     </div>
   </div>
 
   <main class="layout">
     <section class="chat-col">
       <div id="messages" class="messages">
-        <div class="welcome">
-          <h2>Привет! Я помогу собрать ретроспективу под твою команду</h2>
-          <p>
-            Я работаю по 5 шагам Эстер Дерби: сначала уточню контекст и словарь команды,
-            цель встречи, эмоциональный фон и тайминг — а затем подберу подходящие модули и
-            реальные доски Miro из базы знаний.
-          </p>
-          <div class="chips">
-            <button class="chip" onclick="usePrompt('Привет! У нас команда разработки (6 человек, B2B SaaS). Спринты называем спринтами, задачи — тикетами. Команда устала после тяжёлого релиза, хотим спокойную ретро на 60 минут онлайн.')">
-              Усталая команда (60 мин, онлайн)
-            </button>
-            <button class="chip" onclick="usePrompt('Привет! В команде чувствуется скрытое напряжение после нескольких задержек релиза. Нужно бережно вскрыть проблемы и договориться об изменениях. Время: 90 минут.')">
-              Скрытое напряжение и риски
-            </button>
-            <button class="chip" onclick="usePrompt('Привет! Запускаем новую кросс-функциональную команду, люди ещё плохо знакомы. Нужна вовлекающая сессия на 60 минут.')">
-              Запуск новой команды
-            </button>
-            <button class="chip" onclick="usePrompt('Привет! Спринт прошёл ровно, но команда заскучала от стандартных ретро. Хотим игровой формат для поднятия энергии.')">
-              Игровой формат для энергии
+        <div id="messages-inner" class="messages-inner"></div>
+      </div>
+
+      <div class="chat-dock">
+        <div class="chat-dock-inner">
+          <div id="quick-replies" class="quick-replies"></div>
+          <div class="composer">
+            <textarea id="input" rows="1" placeholder="Выберите вариант выше или введите ответ вручную..."></textarea>
+            <button id="send-btn" class="btn-send" onclick="sendMessage()" title="Отправить" aria-label="Отправить">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="12" y1="19" x2="12" y2="5"></line>
+                <polyline points="5 12 12 5 19 12"></polyline>
+              </svg>
             </button>
           </div>
         </div>
-      </div>
-
-      <div id="quick-replies" class="quick-replies"></div>
-
-      <div class="composer">
-        <textarea id="input" rows="2" placeholder="Опиши команду, контекст спринта или ответь на вопрос фасилитатора..."></textarea>
-        <button id="send-btn" class="btn-send" onclick="sendMessage()">Отправить</button>
       </div>
     </section>
 
     <aside class="sidebar">
       <div class="sidebar-head">
-        <h3>Подобранные доски Miro (RAG)</h3>
+        <h3>Доски Miro (RAG)</h3>
         <div class="search-box">
-          <input id="rag-query" type="text" placeholder="Прямой поиск по 77 доскам..." onkeydown="if(event.key==='Enter') manualSearch()" />
+          <input id="rag-query" type="text" placeholder="Поиск по 77 доскам..." onkeydown="if(event.key==='Enter') manualSearch()" />
           <button class="btn-ghost" onclick="manualSearch()">Найти</button>
         </div>
         <div class="search-box">
@@ -390,28 +494,65 @@
         </div>
       </div>
       <div id="board-list" class="board-list">
-        <div style="color: var(--muted); font-size: 12px;">
-          Здесь автоматически появятся релевантные шаблоны Miro по ходу диалога, или введи запрос в поиск выше.
+        <div style="color: var(--muted); font-size: 12px; line-height: 1.5;">
+          По ходу диалога здесь появятся подходящие шаблоны Miro.
         </div>
       </div>
     </aside>
   </main>
 
   <script>
-    const messagesEl = document.getElementById("messages");
+    const messagesScrollEl = document.getElementById("messages");
+    const messagesEl = document.getElementById("messages-inner");
     const inputEl = document.getElementById("input");
     const sendBtn = document.getElementById("send-btn");
     const boardListEl = document.getElementById("board-list");
     const quickRepliesEl = document.getElementById("quick-replies");
+    const themeToggleEl = document.getElementById("theme-toggle");
+
     let history = [];
     let latestBoards = [];
     let isStreaming = false;
     let currentExportFilename = "retro_facilitator_script.md";
 
+    const INITIAL_BOT_MESSAGE =
+      "Привет! Я помогу подготовить ретроспективу по последнему спринту по методике Эстер Дерби и подберу подходящие доски Miro. Буду задавать по одному вопросу за шаг.\n\n" +
+      "**Шаг 1. Контекст:** Расскажи коротко о команде — сколько человек, формат работы и над каким продуктом вы работаете?";
+
+    const INITIAL_QUICK_REPLIES = [
+      "Команда разработки 5–7 чел., онлайн, веб-продукт",
+      "Кросс-функциональная команда 8–10 чел., гибрид, мобильное приложение",
+      "Небольшая команда 3–4 чел., онлайн, внутренний сервис",
+      "Новая команда, проводим одну из первых ретроспектив",
+      "Команда устала после сложного релиза, 6–8 чел., онлайн",
+      "Сервисная / support команда, работаем по канбану",
+      "Корпоративная команда 6–8 чел., офис / гибрид"
+    ];
+
+    function updateThemeIcon() {
+      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      themeToggleEl.innerHTML = isDark
+        ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>'
+        : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>';
+    }
+
+    function toggleTheme() {
+      const current = document.documentElement.getAttribute("data-theme") || "light";
+      const next = current === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      localStorage.setItem("retro_theme", next);
+      updateThemeIcon();
+    }
+
+    function autoResizeInput() {
+      inputEl.style.height = "auto";
+      inputEl.style.height = Math.min(inputEl.scrollHeight, 140) + "px";
+    }
+
     function openModal(title, text, showDownload) {
       document.getElementById("modal-title").textContent = title;
       document.getElementById("modal-body").textContent = text;
-      document.getElementById("download-md-btn").style.display = showDownload ? "inline-block" : "none";
+      document.getElementById("download-md-btn").style.display = showDownload ? "inline-flex" : "none";
       document.getElementById("modal").style.display = "flex";
     }
     function closeModal() {
@@ -435,7 +576,7 @@
       const isScript = kind === "facilitator-script";
       openModal(
         isScript ? "Скрипт фасилитатора (.md)" : "Промт для Miro AI / MCP",
-        "Генерирую документ на основе диалога и базы досок Miro... (на CPU может занять 30–60 сек)",
+        "Генерирую документ на основе диалога и базы досок Miro...",
         false
       );
       try {
@@ -482,7 +623,7 @@
       div.className = `msg ${role}`;
       div.innerHTML = role === "user" ? escapeHtml(text).replace(/\n/g, "<br>") : renderMarkdown(text);
       messagesEl.appendChild(div);
-      messagesEl.scrollTop = messagesEl.scrollHeight;
+      messagesScrollEl.scrollTop = messagesScrollEl.scrollHeight;
       return div;
     }
 
@@ -506,7 +647,7 @@
             </div>
             <div class="board-links">
               ${b.miro_url ? `<a class="link-btn" href="${b.miro_url}" target="_blank" rel="noopener">Открыть в Miro</a>` : ""}
-              ${b.backup_url ? `<a class="link-btn backup" href="${b.backup_url}" target="_blank" rel="noopener">Бэкап (.rtb)</a>` : ""}
+              ${b.backup_url ? `<a class="link-btn" href="${b.backup_url}" target="_blank" rel="noopener">Бэкап (.rtb)</a>` : ""}
             </div>
           </div>
         `;
@@ -519,13 +660,14 @@
         const data = await r.json();
         const ragEl = document.getElementById("rag-status");
         const llmEl = document.getElementById("llm-status");
-        ragEl.textContent = `RAG: ${data.indexed_boards} досок`;
+        ragEl.textContent = `RAG: ${data.indexed_boards}`;
         ragEl.className = "pill ok";
+        const shortModel = (data.llm_model || "").split("/").slice(-2).join("/");
         if (data.ollama_reachable || data.llm_provider !== "ollama") {
-          llmEl.textContent = `LLM: ${data.llm_model}`;
+          llmEl.textContent = `LLM: ${data.llm_provider} (${shortModel})`;
           llmEl.className = "pill ok";
         } else {
-          llmEl.textContent = `LLM: ${data.llm_model} (офлайн)`;
+          llmEl.textContent = `LLM: ${shortModel} (офлайн)`;
           llmEl.className = "pill err";
         }
       } catch (e) {
@@ -554,7 +696,7 @@
       if (!Array.isArray(options) || !options.length) return;
       const label = document.createElement("div");
       label.className = "quick-replies-label";
-      label.textContent = "Быстрые ответы (клик — отправить, Shift+клик — подставить в поле ввода):";
+      label.textContent = "Выберите вариант (или Shift+клик чтобы отредактировать):";
       quickRepliesEl.appendChild(label);
 
       options.forEach((opt) => {
@@ -565,6 +707,7 @@
         btn.addEventListener("click", (e) => {
           if (e.shiftKey) {
             inputEl.value = opt;
+            autoResizeInput();
             inputEl.focus();
           } else {
             usePrompt(opt);
@@ -580,12 +723,17 @@
       sendMessage();
     }
 
-    function resetChat() {
-      history = [];
-      clearQuickReplies();
-      const welcome = messagesEl.querySelector(".welcome");
+    function initConversation() {
+      history = [{ role: "assistant", content: INITIAL_BOT_MESSAGE }];
+      latestBoards = [];
       messagesEl.innerHTML = "";
-      if (welcome) messagesEl.appendChild(welcome);
+      addMessage("assistant", INITIAL_BOT_MESSAGE);
+      renderQuickReplies(INITIAL_QUICK_REPLIES);
+    }
+
+    function resetChat() {
+      if (isStreaming) return;
+      initConversation();
     }
 
     async function sendMessage() {
@@ -594,11 +742,12 @@
       isStreaming = true;
       sendBtn.disabled = true;
       inputEl.value = "";
+      autoResizeInput();
       clearQuickReplies();
 
       addMessage("user", text);
       const assistantDiv = addMessage("assistant", "");
-      assistantDiv.innerHTML = '<span class="typing">Думаю и подбираю доски... (первый запрос на CPU может занять 1–2 мин из-за чтения промпта)</span>';
+      assistantDiv.innerHTML = '<span class="typing">Думаю...</span>';
 
       let fullReply = "";
       try {
@@ -631,11 +780,11 @@
               } else if (currentEvent === "token") {
                 fullReply += payload.text;
                 assistantDiv.innerHTML = renderMarkdown(fullReply);
-                messagesEl.scrollTop = messagesEl.scrollHeight;
+                messagesScrollEl.scrollTop = messagesScrollEl.scrollHeight;
               } else if (currentEvent === "quick_replies") {
                 renderQuickReplies(payload);
               } else if (currentEvent === "error") {
-                assistantDiv.innerHTML = `<span style="color:#f87171">Ошибка: ${escapeHtml(payload.error)}</span>`;
+                assistantDiv.innerHTML = `<span style="color:var(--err)">Ошибка: ${escapeHtml(payload.error)}</span>`;
               }
             }
           }
@@ -646,13 +795,14 @@
           history.push({ role: "assistant", content: fullReply });
         }
       } catch (err) {
-        assistantDiv.innerHTML = `<span style="color:#f87171">Ошибка сети: ${escapeHtml(String(err))}</span>`;
+        assistantDiv.innerHTML = `<span style="color:var(--err)">Ошибка сети: ${escapeHtml(String(err))}</span>`;
       } finally {
         isStreaming = false;
         sendBtn.disabled = false;
       }
     }
 
+    inputEl.addEventListener("input", autoResizeInput);
     inputEl.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
@@ -660,6 +810,8 @@
       }
     });
 
+    updateThemeIcon();
+    initConversation();
     checkHealth();
   </script>
 </body>
