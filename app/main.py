@@ -155,15 +155,18 @@ async def chat_stream(req: ChatRequest) -> StreamingResponse:
                     in_quick_replies = True
                     continue
 
-                # Удерживаем возможный неполный префикс тега "<quick_replies" или "<retro_ready" в конце буфера
+                # Удерживаем возможный неполный тег (<quick_replies или <retro_ready/>) в конце буфера
                 hold_back = 0
                 tail_lower = lower_buf[sent_len:]
-                for prefix in (tag_open, ready_prefix):
-                    max_prefix = min(len(tail_lower), len(prefix) - 1)
-                    for k in range(max_prefix, 0, -1):
-                        if prefix.startswith(tail_lower[-k:]):
-                            hold_back = max(hold_back, k)
-                            break
+                last_lt = tail_lower.rfind("<")
+                if last_lt != -1 and len(tail_lower) - last_lt <= 16:
+                    candidate = tail_lower[last_lt:]
+                    if (
+                        tag_open.startswith(candidate)
+                        or ready_prefix.startswith(candidate)
+                        or candidate.startswith(ready_prefix)
+                    ):
+                        hold_back = len(candidate)
 
                 safe_end = len(raw_buffer) - hold_back
                 if safe_end > sent_len:
