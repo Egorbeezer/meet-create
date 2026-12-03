@@ -132,11 +132,80 @@
       gap: 5px;
     }
     .btn-ghost:hover { background: var(--surface-2); }
+    .btn-primary {
+      background: var(--btn-bg);
+      color: var(--btn-text);
+      border: 1px solid var(--btn-bg);
+      padding: 7px 12px;
+      border-radius: 9px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      transition: opacity .15s;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn-primary:hover { opacity: .88; }
     .icon-btn {
       width: 30px;
       height: 30px;
       padding: 0;
       justify-content: center;
+    }
+
+    /* Tabs bar */
+    .tabs-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 18px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      overflow-x: auto;
+    }
+    .tab-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--muted);
+      background: transparent;
+      border: 1px solid transparent;
+      cursor: pointer;
+      white-space: nowrap;
+      max-width: 210px;
+      transition: background .15s, color .15s, border-color .15s;
+    }
+    .tab-item:hover {
+      background: var(--surface-2);
+      color: var(--text);
+    }
+    .tab-item.active {
+      background: var(--bg);
+      color: var(--text);
+      border-color: var(--border);
+      font-weight: 500;
+    }
+    .tab-title {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .tab-close {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 14px;
+      line-height: 1;
+      padding: 0 2px;
+      border-radius: 4px;
+    }
+    .tab-close:hover {
+      color: var(--text);
+      background: var(--surface-2);
     }
 
     /* Main Layout */
@@ -151,7 +220,7 @@
       .sidebar { display: none; }
     }
 
-    /* Chat column (prompt-kit minimalist style) */
+    /* Chat column */
     .chat-col {
       display: flex;
       flex-direction: column;
@@ -213,7 +282,33 @@
       border-radius: 5px;
       font-size: 13px;
     }
-    .typing { color: var(--muted); font-size: 13.5px; }
+
+    /* Result Export Card inside chat */
+    .result-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .result-card-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .result-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .result-boards {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
     .typing-dots {
       display: inline-flex;
       align-items: center;
@@ -246,7 +341,7 @@
       to { opacity: 0; }
     }
 
-    /* Bottom Dock (Quick Replies + Composer) */
+    /* Bottom Dock */
     .chat-dock {
       padding: 8px 20px 20px;
       background: var(--bg);
@@ -350,6 +445,15 @@
       font-weight: 600;
       margin-bottom: 10px;
     }
+    .sidebar-export {
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .sidebar-export.visible { display: flex; }
     .search-box {
       display: flex;
       gap: 6px;
@@ -467,12 +571,12 @@
     <div class="header-actions">
       <span id="rag-status" class="pill">RAG: ...</span>
       <span id="llm-status" class="pill">LLM: ...</span>
-      <button class="btn-ghost" onclick="exportArtifact('miro-prompt')">Промт для Miro</button>
-      <button class="btn-ghost" onclick="exportArtifact('facilitator-script')">Скрипт (.md)</button>
-      <button class="btn-ghost" onclick="resetChat()">Новый диалог</button>
+      <button class="btn-ghost" onclick="createNewTab()">+ Новый диалог</button>
       <button id="theme-toggle" class="btn-ghost icon-btn" onclick="toggleTheme()" title="Переключить тему" aria-label="Переключить тему"></button>
     </div>
   </header>
+
+  <div id="tabs-bar" class="tabs-bar"></div>
 
   <div id="modal" class="modal-backdrop">
     <div class="modal-card">
@@ -512,7 +616,7 @@
 
     <aside class="sidebar">
       <div class="sidebar-head">
-        <h3>Доски Miro (RAG)</h3>
+        <h3>Итоги и доски Miro</h3>
         <div class="search-box">
           <input id="rag-query" type="text" placeholder="Поиск по 77 доскам..." onkeydown="if(event.key==='Enter') manualSearch()" />
           <button class="btn-ghost" onclick="manualSearch()">Найти</button>
@@ -528,11 +632,11 @@
           </select>
         </div>
       </div>
-      <div id="board-list" class="board-list">
-        <div style="color: var(--muted); font-size: 12px; line-height: 1.5;">
-          По ходу диалога здесь появятся подходящие шаблоны Miro.
-        </div>
+      <div id="sidebar-export" class="sidebar-export">
+        <button class="btn-primary" onclick="exportArtifact('miro-prompt')">Промт для Miro AI / MCP</button>
+        <button class="btn-ghost" onclick="exportArtifact('facilitator-script')">Скрипт фасилитатора (.md)</button>
       </div>
+      <div id="board-list" class="board-list"></div>
     </aside>
   </main>
 
@@ -542,13 +646,12 @@
     const inputEl = document.getElementById("input");
     const sendBtn = document.getElementById("send-btn");
     const boardListEl = document.getElementById("board-list");
+    const sidebarExportEl = document.getElementById("sidebar-export");
     const quickRepliesEl = document.getElementById("quick-replies");
     const themeToggleEl = document.getElementById("theme-toggle");
+    const tabsBarEl = document.getElementById("tabs-bar");
 
-    let history = [];
-    let latestBoards = [];
-    let isStreaming = false;
-    let currentExportFilename = "retro_facilitator_script.md";
+    const STORAGE_KEY = "mit_krit_sessions_v1";
 
     const INITIAL_BOT_MESSAGE =
       "Привет! Я помогу подготовить ретроспективу по последнему спринту по методике Эстер Дерби и подберу подходящие доски Miro. Буду задавать по одному вопросу за шаг.\n\n" +
@@ -563,6 +666,201 @@
       "Сервисная / support команда, работаем по канбану",
       "Корпоративная команда 6–8 чел., офис / гибрид"
     ];
+
+    let sessions = [];
+    let activeSessionId = null;
+    let isStreaming = false;
+    let currentExportFilename = "retro_facilitator_script.md";
+
+    function createSessionObject(index) {
+      return {
+        id: "s_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+        title: `Диалог ${index}`,
+        history: [{ role: "assistant", content: INITIAL_BOT_MESSAGE }],
+        boards: [],
+        quickReplies: [...INITIAL_QUICK_REPLIES],
+        readyForExport: false,
+      };
+    }
+
+    function getActiveSession() {
+      return sessions.find((s) => s.id === activeSessionId) || sessions[0];
+    }
+
+    function saveSessions() {
+      try {
+        localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({ activeSessionId, sessions })
+        );
+      } catch (e) {
+        console.warn("Failed to save sessions", e);
+      }
+    }
+
+    function loadSessions() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed.sessions) && parsed.sessions.length > 0) {
+            sessions = parsed.sessions;
+            activeSessionId = parsed.activeSessionId || sessions[0].id;
+            return;
+          }
+        }
+      } catch (e) {
+        console.warn("Failed to load sessions", e);
+      }
+      const first = createSessionObject(1);
+      sessions = [first];
+      activeSessionId = first.id;
+    }
+
+    function renderTabs() {
+      tabsBarEl.innerHTML = "";
+      sessions.forEach((s) => {
+        const tab = document.createElement("div");
+        tab.className = "tab-item" + (s.id === activeSessionId ? " active" : "");
+        tab.onclick = () => switchTab(s.id);
+
+        const titleSpan = document.createElement("span");
+        titleSpan.className = "tab-title";
+        titleSpan.textContent = s.title;
+        tab.appendChild(titleSpan);
+
+        if (sessions.length > 1) {
+          const closeBtn = document.createElement("button");
+          closeBtn.type = "button";
+          closeBtn.className = "tab-close";
+          closeBtn.textContent = "×";
+          closeBtn.title = "Закрыть вкладку";
+          closeBtn.onclick = (e) => {
+            e.stopPropagation();
+            closeTab(s.id);
+          };
+          tab.appendChild(closeBtn);
+        }
+        tabsBarEl.appendChild(tab);
+      });
+    }
+
+    function createNewTab() {
+      if (isStreaming) return;
+      const nextNum = sessions.length + 1;
+      const s = createSessionObject(nextNum);
+      sessions.push(s);
+      activeSessionId = s.id;
+      saveSessions();
+      renderActiveSession();
+    }
+
+    function switchTab(id) {
+      if (isStreaming || id === activeSessionId) return;
+      activeSessionId = id;
+      saveSessions();
+      renderActiveSession();
+    }
+
+    function closeTab(id) {
+      if (isStreaming || sessions.length <= 1) return;
+      const idx = sessions.findIndex((s) => s.id === id);
+      sessions = sessions.filter((s) => s.id !== id);
+      if (activeSessionId === id) {
+        activeSessionId = sessions[Math.max(0, idx - 1)].id;
+      }
+      saveSessions();
+      renderActiveSession();
+    }
+
+    function renderActiveSession() {
+      const s = getActiveSession();
+      renderTabs();
+      messagesEl.innerHTML = "";
+      s.history.forEach((m, idx) => {
+        addMessage(m.role, m.content);
+        if (
+          s.readyForExport &&
+          m.role === "assistant" &&
+          idx === s.history.length - 1
+        ) {
+          appendResultCard(s.boards);
+        }
+      });
+      renderQuickReplies(s.quickReplies || []);
+      renderSidebarState(s);
+    }
+
+    function renderSidebarState(s) {
+      if (s.readyForExport) {
+        sidebarExportEl.classList.add("visible");
+        renderBoards(s.boards);
+      } else {
+        sidebarExportEl.classList.remove("visible");
+        boardListEl.innerHTML =
+          '<div style="color: var(--muted); font-size: 12px; line-height: 1.55;">' +
+          "Доски Miro, промт и скрипт фасилитатора появятся здесь и в чате, когда мы соберём контекст и составим сценарий ретроспективы." +
+          "</div>";
+      }
+    }
+
+    function appendResultCard(boards) {
+      const card = document.createElement("div");
+      card.className = "result-card";
+
+      const title = document.createElement("div");
+      title.className = "result-card-title";
+      title.textContent = "Готовые материалы по результатам ретро-сборки:";
+      card.appendChild(title);
+
+      if (boards && boards.length) {
+        const boardsRow = document.createElement("div");
+        boardsRow.className = "result-boards";
+        boards.forEach((b) => {
+          if (b.miro_url) {
+            const a = document.createElement("a");
+            a.className = "link-btn";
+            a.href = b.miro_url;
+            a.target = "_blank";
+            a.rel = "noopener";
+            a.textContent = `Miro: ${b.title}`;
+            boardsRow.appendChild(a);
+          }
+          if (b.backup_url) {
+            const bLink = document.createElement("a");
+            bLink.className = "link-btn";
+            bLink.href = b.backup_url;
+            bLink.target = "_blank";
+            bLink.rel = "noopener";
+            bLink.textContent = `Бэкап (.rtb): ${b.title}`;
+            boardsRow.appendChild(bLink);
+          }
+        });
+        card.appendChild(boardsRow);
+      }
+
+      const actions = document.createElement("div");
+      actions.className = "result-actions";
+
+      const promptBtn = document.createElement("button");
+      promptBtn.type = "button";
+      promptBtn.className = "btn-primary";
+      promptBtn.textContent = "Промт для Miro AI / MCP";
+      promptBtn.onclick = () => exportArtifact("miro-prompt");
+
+      const scriptBtn = document.createElement("button");
+      scriptBtn.type = "button";
+      scriptBtn.className = "btn-ghost";
+      scriptBtn.textContent = "Скрипт фасилитатора (.md)";
+      scriptBtn.onclick = () => exportArtifact("facilitator-script");
+
+      actions.appendChild(promptBtn);
+      actions.appendChild(scriptBtn);
+      card.appendChild(actions);
+
+      messagesEl.appendChild(card);
+      messagesScrollEl.scrollTop = messagesScrollEl.scrollHeight;
+    }
 
     function updateThemeIcon() {
       const isDark = document.documentElement.getAttribute("data-theme") === "dark";
@@ -608,6 +906,7 @@
     }
 
     async function exportArtifact(kind) {
+      const s = getActiveSession();
       const isScript = kind === "facilitator-script";
       openModal(
         isScript ? "Скрипт фасилитатора (.md)" : "Промт для Miro AI / MCP",
@@ -618,7 +917,7 @@
         const resp = await fetch(`/api/export/${kind}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ history, boards: latestBoards }),
+          body: JSON.stringify({ history: s.history, boards: s.boards }),
         });
         const data = await resp.json();
         if (isScript) {
@@ -758,28 +1057,25 @@
       sendMessage();
     }
 
-    function initConversation() {
-      history = [{ role: "assistant", content: INITIAL_BOT_MESSAGE }];
-      latestBoards = [];
-      messagesEl.innerHTML = "";
-      addMessage("assistant", INITIAL_BOT_MESSAGE);
-      renderQuickReplies(INITIAL_QUICK_REPLIES);
-    }
-
-    function resetChat() {
-      if (isStreaming) return;
-      initConversation();
-    }
-
     async function sendMessage() {
       const text = inputEl.value.trim();
       if (!text || isStreaming) return;
+      const session = getActiveSession();
+
       isStreaming = true;
       sendBtn.disabled = true;
       inputEl.value = "";
       autoResizeInput();
       clearQuickReplies();
 
+      // Авто-название вкладки по первому ответу пользователя
+      const hasUserTurns = session.history.some((m) => m.role === "user");
+      if (!hasUserTurns) {
+        session.title = text.length > 26 ? text.slice(0, 26).trim() + "…" : text;
+        renderTabs();
+      }
+
+      const requestHistory = [...session.history];
       addMessage("user", text);
       const assistantDiv = addMessage("assistant", "");
       assistantDiv.innerHTML = '<div class="typing-dots"><span></span><span></span><span></span></div>';
@@ -790,11 +1086,12 @@
       let streamDone = false;
       let pendingQuickReplies = null;
       let streamError = null;
+      let turnReady = false;
+      let turnBoards = null;
 
       const finishTypingPromise = new Promise((resolve) => {
         const timer = setInterval(() => {
           if (pendingChars.length > 0) {
-            // Средняя скорость живого набора (~55–75 симв/сек), с плавным ускорением на длинных ответах
             const step = pendingChars.length > 400
               ? Math.ceil(pendingChars.length / 60)
               : (Math.random() < 0.35 ? 1 : 2);
@@ -807,7 +1104,14 @@
             if (!streamError && displayedReply) {
               assistantDiv.innerHTML = renderMarkdown(displayedReply);
             }
+            if (turnReady) {
+              session.readyForExport = true;
+              if (turnBoards) session.boards = turnBoards;
+              renderSidebarState(session);
+              appendResultCard(session.boards);
+            }
             if (pendingQuickReplies) {
+              session.quickReplies = pendingQuickReplies;
               renderQuickReplies(pendingQuickReplies);
             }
             messagesScrollEl.scrollTop = messagesScrollEl.scrollHeight;
@@ -820,7 +1124,7 @@
         const resp = await fetch("/api/chat/stream", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ message: text, history, top_k: 4 }),
+          body: JSON.stringify({ message: text, history: requestHistory, top_k: 4 }),
         });
 
         const reader = resp.body.getReader();
@@ -841,8 +1145,9 @@
             } else if (line.startsWith("data: ")) {
               const payload = JSON.parse(line.slice(6));
               if (currentEvent === "boards") {
-                latestBoards = payload;
-                renderBoards(payload);
+                turnBoards = payload;
+              } else if (currentEvent === "ready") {
+                turnReady = Boolean(payload && payload.ready);
               } else if (currentEvent === "token") {
                 fullReply += payload.text;
                 pendingChars += payload.text;
@@ -860,8 +1165,9 @@
         await finishTypingPromise;
 
         if (fullReply) {
-          history.push({ role: "user", content: text });
-          history.push({ role: "assistant", content: fullReply });
+          session.history.push({ role: "user", content: text });
+          session.history.push({ role: "assistant", content: fullReply });
+          saveSessions();
         }
       } catch (err) {
         streamDone = true;
@@ -883,7 +1189,8 @@
     });
 
     updateThemeIcon();
-    initConversation();
+    loadSessions();
+    renderActiveSession();
     checkHealth();
   </script>
 </body>
