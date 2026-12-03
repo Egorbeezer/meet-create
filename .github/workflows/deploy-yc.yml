@@ -31,7 +31,6 @@ jobs:
           yc-sa-json-credentials: ${{ secrets.YC_SA_JSON_CREDENTIALS }}
           folder-id: ${{ secrets.YC_FOLDER_ID }}
           container-name: meet-create
-          public: true
           revision-cores: 1
           revision-memory: 512Mb
           revision-concurrency: 4
