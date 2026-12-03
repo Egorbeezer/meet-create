@@ -68,16 +68,15 @@ RETRO_READY_RE = re.compile(r"<retro_ready\s*/?>", re.IGNORECASE)
 
 
 def looks_like_final_scenario(text: str) -> bool:
-    """Определяет, является ли ответ финальным сценарием с досками/таймингом."""
+    """Определяет, является ли ответ финальным итогом с саммари и досками Miro."""
     lower = text.lower()
     if "miro.com/" in lower:
         return True
-    has_steps = (
-        ("задать тон" in lower and "собрать данные" in lower)
-        or ("итоговый сценарий" in lower)
-        or ("тайминг" in lower and "минут" in lower and "допущен" in lower)
-    )
-    return has_steps
+    if "саммари" in lower and ("рекомендуемые доски" in lower or "шаблоны досок" in lower):
+        return True
+    if "итоговый сценарий" in lower and "тайминг" in lower:
+        return True
+    return False
 
 
 def extract_quick_replies(text: str) -> tuple[str, list[str]]:
@@ -127,6 +126,16 @@ def _extract_last_question(assistant_text: str) -> str:
 
 def fallback_quick_replies(assistant_text: str) -> list[str]:
     """Резервные быстрые ответы, если модель не вернула валидный блок <quick_replies>."""
+    if looks_like_final_scenario(assistant_text):
+        return [
+            "Сократи общую длительность до 45 минут",
+            "Сделай формат более спокойным и бережным",
+            "Предложи другие шаблоны досок Miro",
+            "Добавь больше интерактива и разминки",
+            "Сделай акцент на конкретных action items",
+            "Всё подходит, использую кнопки ниже",
+        ]
+
     q = _extract_last_question(assistant_text)
 
     # 1. Метаязык / терминология / жаргон
@@ -174,15 +183,15 @@ def fallback_quick_replies(assistant_text: str) -> list[str]:
             "На встрече есть новички — избегаем слишком болезненных тем",
         ]
 
-    # 5. Эмоциональный фон / зрелость
-    if any(w in q for w in ["зрелост", "фон", "настроен", "эмоц", "конфликт", "безопасност", "довери"]):
+    # 5. Эмоциональный фон / зрелость / опыт в ретро и как прошёл спринт
+    if any(w in q for w in ["зрелост", "фон", "настроен", "эмоц", "конфликт", "безопасност", "довери", "опытн", "прошёл"]):
         return [
-            "Команда уставшая, нужен спокойный и бережный тон",
-            "Есть скрытое напряжение — важна психологическая безопасность",
-            "Команда зрелая, готова к прямому и честному разбору",
-            "Много новичков, нужна простая и поддерживающая структура",
-            "Настроение хорошее, хотим бодрый и вовлекающий формат",
-            "Уровень доверия высокий, готовы обсуждать сложные вещи",
+            "Опытная команда, спринт прошёл тяжело (был стресс и пожары)",
+            "Опытная команда, спринт прошёл ровно, но накопилась рутина",
+            "Опытная команда, спринт прошёл отлично, хотим бодрый формат",
+            "Есть новички в ретро, нужна простая и понятная структура",
+            "В команде есть скрытое напряжение, важна безопасность",
+            "Команда выгорела, нужен максимально спокойный и бережный тон",
         ]
 
     # 5. Время и формат встречи
@@ -294,7 +303,13 @@ class RetroFacilitator:
         rag_context = LightweightBoardStore.format_context_for_llm(boards)
         augmented_user_message = (
             f"{user_message}\n\n"
-            f"<retrieved_miro_boards>\n{rag_context}\n</retrieved_miro_boards>"
+            f"<retrieved_miro_boards>\n{rag_context}\n</retrieved_miro_boards>\n"
+            "<turn_rules>\n"
+            "1) Задай СТРОГО ОДИН вопрос за этот ход (не склеивай два вопроса в одном сообщении).\n"
+            "2) Пока не собраны команда, метаязык, цель, фон/зрелость, табу и время/формат — НЕ пиши ссылки на доски Miro.\n"
+            "3) Когда все параметры собраны, выдай компактное Саммари + Рекомендуемые доски Miro и добавь <retro_ready/>.\n"
+            '4) В самом конце ответа ОБЯЗАТЕЛЬНО добавь: <quick_replies>["вариант 1", "вариант 2", "вариант 3", "вариант 4", "вариант 5", "вариант 6"]</quick_replies>\n'
+            "</turn_rules>"
         )
         messages.append({"role": "user", "content": augmented_user_message})
         return messages
