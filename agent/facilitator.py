@@ -447,11 +447,12 @@ class RetroFacilitator:
         self,
         history: list[dict[str, str]],
         boards: list[dict[str, Any]],
-    ) -> dict[str, str]:
+    ) -> dict[str, Any]:
         """
-        Одновременно генерирует оба артефакта (`miro_prompt` и `facilitator_script`)
-        за один вызов LLM, чтобы исключить расхождения в таймингах, фреймах,
-        стартовых стикерах, dot-voting и примерах карточек.
+        Одновременно генерирует JSON-паспорт доски (`===BOARD_SPEC===`),
+        готовый промт для Miro (`===MIRO_PROMPT===`) и скрипт фасилитатора (`===FACILITATOR_SCRIPT===`),
+        затем прогоняет детерминированную Python-проверку связности и при расхождениях
+        выполняет точечное автоисправление.
         """
         dialogue_summary = "\n".join(
             f"{m['role'].upper()}: {m['content']}" for m in history[-12:]
@@ -459,17 +460,18 @@ class RetroFacilitator:
         boards_info = LightweightBoardStore.format_context_for_llm(boards)
         system = (
             "Ты — эксперт по автоматизации досок Miro (Miro AI и Miro MCP Server) и старший Agile-коуч.\n"
-            "Твоя задача — за ОДИН проход сгенерировать два полностью согласованных между собой документа:\n"
-            "1) Готовый ПРОМТ для создания доски в Miro (`===MIRO_PROMPT===`).\n"
-            "2) Подробную ИНСТРУКЦИЮ ДЛЯ ФАСИЛИТАТОРА в Markdown (`===FACILITATOR_SCRIPT===`).\n\n"
+            "Твоя задача — за ОДИН проход сгенерировать единый JSON-паспорт доски и два полностью согласованных с ним документа:\n"
+            "1) `===BOARD_SPEC===` — компактный JSON-паспорт структуры и таймингов.\n"
+            "2) `===MIRO_PROMPT===` — готовый ПРОМТ для создания доски в Miro.\n"
+            "3) `===FACILITATOR_SCRIPT===` — подробная ИНСТРУКЦИЯ ДЛЯ ФАСИЛИТАТОРА в Markdown.\n\n"
             "ПРАВИЛА ЖЁСТКОЙ СВЯЗАННОСТИ (0 расхождений):\n"
-            "1. **Единый тайминг**: сначала зафиксируй длительность каждого из 5 фреймов по шагам Эстер Дерби (например, 5 / 15 / 15 / 20 / 5 = 60 мин, под время из диалога). "
-            "Одни и те же минуты должны быть указаны на баннере/таймерах фреймов в `===MIRO_PROMPT===` и в шагах `===FACILITATOR_SCRIPT===` (включая накопительные интервалы `00:00 – 00:05 (5 мин)` и т.д.).\n"
+            "1. **Единый тайминг**: сначала зафиксируй в `===BOARD_SPEC===` точную длительность каждого из 5 фреймов по шагам Эстер Дерби (сумма `minutes` строго равна `total_minutes`). "
+            "Одни и те же минуты должны быть указаны на баннере/таймерах фреймов в `===MIRO_PROMPT===` и в шагах `===FACILITATOR_SCRIPT===` (включая накопительные интервалы вида `00:00 – 00:05 (5 мин)` и т.д.).\n"
             "2. **Dot-voting не настраивается автоматически**: количество голосов в виджете выставляется только вручную при запуске голосования. "
             "В `===MIRO_PROMPT===` добавляй только подпись-памятку с рекомендуемым числом голосов (например: «Голосование: 3 голоса на участника — выставить вручную при запуске»). "
             "В `===FACILITATOR_SCRIPT===` (в шаге голосования и в «Что перепроверить до старта») НЕ пиши «настроен», а прямо укажи: «Выставить вручную N голосов в виджете dot-voting при запуске».\n"
             "3. **Примеры и демо-карточки**: если на доске есть стартовые/демо-карточки или примеры (включая примеры экспериментов или Action Items), "
-            "помечай их префиксом `[ПРИМЕР]` в `===MIRO_PROMPT===`, используй одинаковое их количество (2–3 штуки, чтобы помещались по высоте), "
+            "перечисли их в `example_cards` в `===BOARD_SPEC===`, помечай префиксом `[ПРИМЕР]` в `===MIRO_PROMPT===` (2–3 штуки, чтобы помещались по высоте), "
             "и обязательно перечисли все `[ПРИМЕР]`-карточки в разделе «Что перепроверить до старта» в `===FACILITATOR_SCRIPT===` (удалить до начала или использовать как образец).\n"
             "4. **Стартовые стикеры и табу-темы**: стартовые стикеры не должны нарушать табу из диалога. Если какой-то стартовый стикер находится на границе табу-темы, "
             "он обязательно должен быть разобран в `===FACILITATOR_SCRIPT===` с подсказкой ведущему, как направить обсуждение только в зону контроля команды. Лишних стикеров, отсутствующих в скрипте, быть не должно.\n"
@@ -477,6 +479,8 @@ class RetroFacilitator:
             "(например, нельзя писать «Вижу, что чаще всего голосуют за...» до факта голосования). Используй нейтральную формулировку по факту: «Вот что набрало больше всего голосов — давайте разберём без оценок».\n"
             "6. **Единая терминология**: названия фреймов, колонок, зон, цвет стикеров и формат Action Items (например, везде `карточки «Кто / Что / Срок»`, а не в одном месте «строки», а в другом «карточки») должны совпадать 1-в-1.\n\n"
             "ФОРМАТ ВЫВОДА (строго соблюдай маркеры, без лишних предисловий до первого маркера):\n"
+            "===BOARD_SPEC===\n"
+            '{"total_minutes": 60, "frames": [{"index": 1, "title": "Название фрейма", "minutes": 5, "dot_voting": null, "example_cards": []}], "action_item_term": "карточки «Кто / Что / Срок»"}\n'
             "===MIRO_PROMPT===\n"
             "<готовый промт для создания доски в Miro>\n"
             "===FACILITATOR_SCRIPT===\n"
@@ -484,7 +488,7 @@ class RetroFacilitator:
             "## 1. Паспорт сессии\n"
             "## 2. Доска Miro и опора на шаблоны\n"
             "## 3. Пошаговый сценарий\n"
-            "(Для каждого фрейма: **Тайминг**, **Фрейм на доске**, **Что делать**, **Что говорить (дословно)**)\n"
+            "(Для каждого фрейма: **Тайминг**: `00:00 – 00:05 (5 мин)`, **Фрейм на доске**, **Что делать**, **Что говорить (дословно)**)\n"
             "## 4. Что перепроверить до старта\n"
             "(Обязательно включи: ручную настройку голосов в dot-voting и проверку/удаление `[ПРИМЕР]`-карточек на доске)"
         )
@@ -496,6 +500,7 @@ class RetroFacilitator:
             [{"role": "system", "content": system}, {"role": "user", "content": user}],
             temperature=0.3,
         )
+        board_spec = parse_board_spec(raw)
         miro_prompt, script_md = parse_artifacts_bundle(raw)
         if not miro_prompt or not script_md:
             if not miro_prompt:
@@ -504,12 +509,48 @@ class RetroFacilitator:
                 script_md = await self.generate_facilitator_script(
                     history, boards, miro_prompt=miro_prompt
                 )
+
+        issues = validate_artifacts_consistency(board_spec, miro_prompt, script_md)
+        if issues:
+            spec_text = (
+                json.dumps(board_spec, ensure_ascii=False, indent=2)
+                if board_spec
+                else "Не задан"
+            )
+            repair_system = (
+                "Ты — строгий редактор-верификатор. Исправь расхождения между промтом доски Miro и инструкцией фасилитатора.\n"
+                "Верни ТОЛЬКО исправленные блоки `===MIRO_PROMPT===` и `===FACILITATOR_SCRIPT===`, устранив все перечисленные ошибки."
+            )
+            repair_user = (
+                f"Эталонный паспорт доски (BOARD_SPEC):\n{spec_text}\n\n"
+                f"Найденные расхождения:\n- " + "\n- ".join(issues) + "\n\n"
+                f"===MIRO_PROMPT===\n{miro_prompt}\n\n"
+                f"===FACILITATOR_SCRIPT===\n{script_md}"
+            )
+            repaired_raw = await self.llm.chat(
+                [
+                    {"role": "system", "content": repair_system},
+                    {"role": "user", "content": repair_user},
+                ],
+                temperature=0.2,
+            )
+            rep_miro, rep_script = parse_artifacts_bundle(repaired_raw)
+            if rep_miro and rep_script:
+                miro_prompt, script_md = rep_miro, rep_script
+                issues = validate_artifacts_consistency(board_spec, miro_prompt, script_md)
+
         return {
             "miro_prompt": miro_prompt,
             "facilitator_script": script_md,
+            "board_spec": board_spec,
+            "consistency_issues": issues,
         }
 
 
+BUNDLE_SPEC_RE = re.compile(
+    r"===BOARD_SPEC===\s*(.*?)(?====MIRO_PROMPT===|\Z)",
+    re.DOTALL,
+)
 BUNDLE_MIRO_RE = re.compile(
     r"===MIRO_PROMPT===\s*(.*?)(?====FACILITATOR_SCRIPT===|\Z)",
     re.DOTALL,
@@ -518,6 +559,25 @@ BUNDLE_SCRIPT_RE = re.compile(
     r"===FACILITATOR_SCRIPT===\s*(.*)\Z",
     re.DOTALL,
 )
+STEP_TIMING_RE = re.compile(
+    r"(\d{2}:\d{2})\s*[–—-]\s*(\d{2}:\d{2})\s*\((\d+)\s*мин\)"
+)
+
+
+def parse_board_spec(raw_text: str) -> dict[str, Any] | None:
+    """Извлекает JSON-паспорт доски из блока ===BOARD_SPEC===."""
+    match = BUNDLE_SPEC_RE.search(raw_text)
+    if not match:
+        return None
+    raw_json = match.group(1).strip()
+    raw_json = re.sub(
+        r"^```(?:json)?\s*|\s*```$", "", raw_json, flags=re.IGNORECASE
+    ).strip()
+    try:
+        parsed = json.loads(raw_json)
+        return parsed if isinstance(parsed, dict) else None
+    except Exception:
+        return None
 
 
 def parse_artifacts_bundle(raw_text: str) -> tuple[str, str]:
@@ -527,4 +587,97 @@ def parse_artifacts_bundle(raw_text: str) -> tuple[str, str]:
     miro_prompt = miro_match.group(1).strip() if miro_match else ""
     script_md = script_match.group(1).strip() if script_match else ""
     return miro_prompt, script_md
+
+
+def _mmss_to_minutes(mmss: str) -> int:
+    parts = mmss.split(":")
+    return int(parts[0]) * 60 + int(parts[1])
+
+
+def validate_artifacts_consistency(
+    board_spec: dict[str, Any] | None,
+    miro_prompt: str,
+    facilitator_script: str,
+) -> list[str]:
+    """
+    Детерминированная проверка связности между BOARD_SPEC, MIRO_PROMPT и FACILITATOR_SCRIPT.
+    Возвращает список найденных расхождений (пустой список = всё согласовано).
+    """
+    issues: list[str] = []
+    miro_lower = miro_prompt.lower()
+    script_lower = facilitator_script.lower()
+
+    # 1. Проверка таймингов по BOARD_SPEC
+    if board_spec and isinstance(board_spec.get("frames"), list) and board_spec["frames"]:
+        frames = board_spec["frames"]
+        frame_minutes: list[int] = []
+        for idx, frame in enumerate(frames, start=1):
+            m = frame.get("minutes")
+            if isinstance(m, int) and m > 0:
+                frame_minutes.append(m)
+            else:
+                issues.append(f"Во фрейме {idx} BOARD_SPEC не указана корректная длительность в минутах.")
+
+        total_minutes = board_spec.get("total_minutes")
+        if isinstance(total_minutes, int) and frame_minutes and sum(frame_minutes) != total_minutes:
+            issues.append(
+                f"Сумма минут по фреймам ({sum(frame_minutes)}) не равна total_minutes ({total_minutes})."
+            )
+
+        # Проверяем шаги тайминга в скрипте
+        step_matches = STEP_TIMING_RE.findall(facilitator_script)
+        if step_matches and frame_minutes:
+            script_minutes = [int(m) for _, _, m in step_matches]
+            if script_minutes != frame_minutes:
+                issues.append(
+                    f"Тайминг шагов в инструкции ({script_minutes}) не совпадает с BOARD_SPEC ({frame_minutes})."
+                )
+            expected_start = 0
+            for start_s, end_s, dur_s in step_matches:
+                start_m = _mmss_to_minutes(start_s)
+                end_m = _mmss_to_minutes(end_s)
+                dur_m = int(dur_s)
+                if start_m != expected_start or end_m != start_m + dur_m:
+                    issues.append(
+                        f"Непрерывность тайминга нарушена в интервале {start_s} – {end_s} ({dur_m} мин)."
+                    )
+                    break
+                expected_start = end_m
+
+        # Проверяем, что минуты каждого фрейма отражены в промте доски
+        for idx, m in enumerate(frame_minutes, start=1):
+            if f"{m} мин" not in miro_lower and f"{m}мин" not in miro_lower:
+                issues.append(
+                    f"В промте Miro не найдено время фрейма {idx} ({m} мин)."
+                )
+
+    # 2. Dot-voting: не должно быть «уже настроен», должна быть ручная настройка
+    if "dot-voting" in miro_lower or "голосован" in miro_lower:
+        if any(bad in miro_lower or bad in script_lower for bad in ("настроен:", "уже настроен", "виджет настроен")):
+            issues.append(
+                "Указано, что dot-voting уже настроен; нужно явно писать, что голоса выставляются вручную при запуске."
+            )
+        if "вручную" not in script_lower:
+            issues.append(
+                "В инструкции фасилитатора не указано, что количество голосов в dot-voting выставляется вручную при запуске."
+            )
+
+    # 3. Демо-карточки [ПРИМЕР]
+    has_examples = "[пример]" in miro_lower or (
+        board_spec is not None
+        and any(f.get("example_cards") for f in board_spec.get("frames", []))
+    )
+    if has_examples and "пример" not in script_lower:
+        issues.append(
+            "В промте есть демо-карточки [ПРИМЕР], но в инструкции фасилитатора нет упоминания о них в чек-листе до старта."
+        )
+
+    # 4. Запрет на заранее предрешённые итоги голосования
+    if "чаще всего голосуют за" in script_lower:
+        issues.append(
+            "В инструкции найдена заранее заданная интерпретация итогов до голосования («чаще всего голосуют за»)."
+        )
+
+    return issues
+
 

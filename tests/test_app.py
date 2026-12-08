@@ -190,6 +190,62 @@ class TestMeetCrestApp(unittest.TestCase):
                 self.assertIn("Сократи тайминг до 45 минут", body)
                 self.assertIn("Подбери другие шаблоны досок Miro", body)
 
+    def test_board_spec_validation_and_auto_repair(self) -> None:
+        from agent.facilitator import (
+            parse_board_spec,
+            validate_artifacts_consistency,
+        )
+
+        bad_raw = (
+            "===BOARD_SPEC===\n"
+            '{"total_minutes": 60, "frames": ['
+            '{"index": 1, "title": "Старт", "minutes": 5, "dot_voting": null, "example_cards": []}, '
+            '{"index": 2, "title": "Данные", "minutes": 15, "dot_voting": 3, "example_cards": ["[ПРИМЕР] Аня"]}'
+            "]}\n"
+            "===MIRO_PROMPT===\n"
+            "Фрейм 1 (5 мин), Фрейм 2 (15 мин). Dot-voting уже настроен: 3 голоса. Карточка [ПРИМЕР] Аня.\n"
+            "===FACILITATOR_SCRIPT===\n"
+            "# Инструкция\n"
+            "- **Тайминг**: `00:00 – 00:08 (8 мин)`\n"
+            "- **Тайминг**: `00:08 – 00:22 (14 мин)`\n"
+            "«Вижу, что чаще всего голосуют за рутину»\n"
+        )
+        spec = parse_board_spec(bad_raw)
+        self.assertIsNotNone(spec)
+        issues = validate_artifacts_consistency(
+            spec,
+            "Фрейм 1 (5 мин), Фрейм 2 (15 мин). Dot-voting уже настроен: 3 голоса. Карточка [ПРИМЕР] Аня.",
+            "# Инструкция\n- **Тайминг**: `00:00 – 00:08 (8 мин)`\n- **Тайминг**: `00:08 – 00:22 (14 мин)`\n«Вижу, что чаще всего голосуют за рутину»",
+        )
+        # Ожидаем ошибки: сумма != 60, несовпадение минут, "уже настроен", нет "вручную", нет "пример", запрещённая фраза
+        self.assertGreaterEqual(len(issues), 5)
+
+        good_repaired = (
+            "===MIRO_PROMPT===\n"
+            "Фрейм 1 (5 мин), Фрейм 2 (15 мин). Dot-voting: 3 голоса (выставить вручную при запуске). [ПРИМЕР] Аня.\n"
+            "===FACILITATOR_SCRIPT===\n"
+            "# Инструкция\n"
+            "- **Тайминг**: `00:00 – 00:05 (5 мин)`\n"
+            "- **Тайминг**: `00:05 – 00:20 (15 мин)`\n"
+            "Выставить вручную 3 голоса в dot-voting. Удалить [ПРИМЕР] Аня до старта.\n"
+        )
+        with TestClient(app) as client:
+            facilitator = state["facilitator"]
+            with patch.object(
+                facilitator.llm,
+                "chat",
+                new=AsyncMock(side_effect=[bad_raw, good_repaired]),
+            ) as mock_chat:
+                resp = client.post(
+                    "/api/export/miro-prompt",
+                    json={"history": [{"role": "user", "content": "60 мин онлайн"}], "boards": []},
+                )
+                self.assertEqual(resp.status_code, 200)
+                data = resp.json()
+                self.assertEqual(mock_chat.call_count, 2)
+                self.assertIn("00:00 – 00:05 (5 мин)", data["script_md"])
+                self.assertIn("выставить вручную", data["prompt"])
+
 
 if __name__ == "__main__":
     unittest.main()
