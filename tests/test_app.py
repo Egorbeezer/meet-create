@@ -136,6 +136,60 @@ class TestMeetCrestApp(unittest.TestCase):
             html = client.get("/").text
             self.assertIn("if (data.script_md) s.facilitatorScript = data.script_md;", html)
 
+    def test_final_quick_replies_filter_text_walls(self) -> None:
+        from agent.facilitator import (
+            FINAL_ARTIFACT_FALLBACK_REPLIES,
+            filter_final_quick_replies,
+        )
+
+        filtered = filter_final_quick_replies(
+            [
+                "Собери полный сценарий по шагам",
+                "Сделай более лёгкий вариант",
+                "Дай короткую версию для команды",
+                "Покажи структуру доски «На дне океана»",
+                "Предложи другие упражнения",
+            ]
+        )
+        self.assertEqual(
+            filtered,
+            ["Сделай более лёгкий вариант", "Предложи другие упражнения"],
+        )
+
+        # Если после фильтрации осталось меньше 2 вариантов — возвращается резервный набор под артефакт
+        fallback = filter_final_quick_replies(["Собери полный сценарий по шагам"])
+        self.assertEqual(fallback, FINAL_ARTIFACT_FALLBACK_REPLIES)
+
+        async def fake_stream_with_text_wall_replies():
+            yield (
+                "**Саммари**\n- Цель: найти улучшения\n\n"
+                "**Рекомендуемые доски Miro**\n- На дне океана [Miro](https://miro.com/test)\n"
+                "<retro_ready/>\n"
+                '<quick_replies>["Собери полный сценарий по шагам", '
+                '"Покажи структуру доски «На дне океана»", '
+                '"Сократи тайминг до 45 минут", '
+                '"Подбери другие шаблоны досок Miro"]</quick_replies>'
+            )
+
+        fake_boards = [{"title": "На дне океана", "miro_url": "https://miro.com/test"}]
+        with TestClient(app) as client:
+            facilitator = state["facilitator"]
+            with patch.object(
+                facilitator,
+                "reply_stream",
+                new=AsyncMock(return_value=(fake_boards, fake_stream_with_text_wall_replies())),
+            ):
+                resp = client.post(
+                    "/api/chat/stream",
+                    json={"message": "Готово", "history": [], "top_k": 3},
+                )
+                self.assertEqual(resp.status_code, 200)
+                body = resp.text
+                self.assertNotIn("Собери полный сценарий по шагам", body)
+                self.assertNotIn("Покажи структуру доски", body)
+                self.assertIn("Сократи тайминг до 45 минут", body)
+                self.assertIn("Подбери другие шаблоны досок Miro", body)
+
 
 if __name__ == "__main__":
     unittest.main()

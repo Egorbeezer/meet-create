@@ -33,6 +33,7 @@ from agent.facilitator import (  # noqa: E402
     RetroFacilitator,
     extract_quick_replies,
     fallback_quick_replies,
+    filter_final_quick_replies,
     looks_like_final_scenario,
 )
 from agent.llm_client import LLMClient  # noqa: E402
@@ -190,6 +191,8 @@ async def chat_stream(req: ChatRequest) -> StreamingResponse:
 
             if not options:
                 options = fallback_quick_replies(clean_text)
+            if is_ready and options:
+                options = filter_final_quick_replies(options)
             if options:
                 yield f"event: quick_replies\ndata: {json.dumps(options, ensure_ascii=False)}\n\n"
 
