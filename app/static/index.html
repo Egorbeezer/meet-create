@@ -552,6 +552,31 @@
     let activeSessionId = null;
     let isStreaming = false;
     let currentExportFilename = "retro_facilitator_script.md";
+    let shouldAutoScroll = true;
+    const AUTO_SCROLL_THRESHOLD = 48;
+
+    function isNearBottom() {
+      return (
+        messagesScrollEl.scrollHeight -
+          messagesScrollEl.scrollTop -
+          messagesScrollEl.clientHeight <=
+        AUTO_SCROLL_THRESHOLD
+      );
+    }
+
+    function scrollToBottom(force = false) {
+      if (force || shouldAutoScroll) {
+        messagesScrollEl.scrollTop = messagesScrollEl.scrollHeight;
+      }
+    }
+
+    messagesScrollEl.addEventListener(
+      "scroll",
+      () => {
+        shouldAutoScroll = isNearBottom();
+      },
+      { passive: true }
+    );
 
     function createSessionObject(index) {
       return {
@@ -656,6 +681,7 @@
 
     function renderActiveSession() {
       const s = getActiveSession();
+      shouldAutoScroll = true;
       renderTabs();
       messagesEl.innerHTML = "";
       s.history.forEach((m, idx) => {
@@ -669,6 +695,7 @@
         }
       });
       renderQuickReplies(s.quickReplies || []);
+      scrollToBottom(true);
     }
 
     function appendResultCard() {
@@ -691,7 +718,7 @@
       card.appendChild(scriptBtn);
 
       messagesEl.appendChild(card);
-      messagesScrollEl.scrollTop = messagesScrollEl.scrollHeight;
+      scrollToBottom();
     }
 
     function updateThemeIcon() {
@@ -808,7 +835,7 @@
       div.className = `msg ${role}`;
       div.innerHTML = role === "user" ? escapeHtml(text).replace(/\n/g, "<br>") : renderMarkdown(text);
       messagesEl.appendChild(div);
-      messagesScrollEl.scrollTop = messagesScrollEl.scrollHeight;
+      scrollToBottom();
       return div;
     }
 
@@ -870,9 +897,11 @@
       }
 
       const requestHistory = [...session.history];
+      shouldAutoScroll = true;
       addMessage("user", text);
       const assistantDiv = addMessage("assistant", "");
       assistantDiv.innerHTML = '<div class="typing-dots"><span></span><span></span><span></span></div>';
+      scrollToBottom(true);
 
       let fullReply = "";
       let pendingChars = "";
@@ -892,7 +921,7 @@
             displayedReply += pendingChars.slice(0, step);
             pendingChars = pendingChars.slice(step);
             assistantDiv.innerHTML = renderMarkdown(displayedReply) + '<span class="typing-cursor"></span>';
-            messagesScrollEl.scrollTop = messagesScrollEl.scrollHeight;
+            scrollToBottom();
           } else if (streamDone) {
             clearInterval(timer);
             if (!streamError && displayedReply) {
@@ -907,7 +936,7 @@
               session.quickReplies = pendingQuickReplies;
               renderQuickReplies(pendingQuickReplies);
             }
-            messagesScrollEl.scrollTop = messagesScrollEl.scrollHeight;
+            scrollToBottom();
             resolve();
           }
         }, 26);
