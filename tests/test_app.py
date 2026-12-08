@@ -254,6 +254,14 @@ class TestMeetCrestApp(unittest.TestCase):
             self.assertIn("overscroll-behavior: none;", html)
             self.assertIn("position: sticky;", html)
 
+    def test_index_allows_scroll_during_typing_without_jitter(self) -> None:
+        with TestClient(app) as client:
+            html = client.get("/").text
+            self.assertIn("isUserTouching", html)
+            self.assertIn("isProgrammaticScroll", html)
+            self.assertIn("overflow-anchor: none;", html)
+            self.assertIn("renderWithCursor", html)
+
 
 if __name__ == "__main__":
     unittest.main()

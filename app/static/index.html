@@ -238,6 +238,7 @@
     .messages {
       flex: 1;
       overflow-y: auto;
+      overflow-anchor: none;
       overscroll-behavior-y: contain;
       -webkit-overflow-scrolling: touch;
       padding: 28px 20px 16px;
@@ -692,7 +693,10 @@
     let isStreaming = false;
     let currentExportFilename = "retro_facilitator_script.md";
     let shouldAutoScroll = true;
-    const AUTO_SCROLL_THRESHOLD = 48;
+    let isUserTouching = false;
+    let isProgrammaticScroll = false;
+    let lastScrollTop = 0;
+    const AUTO_SCROLL_THRESHOLD = 24;
 
     function isNearBottom() {
       return (
@@ -704,15 +708,63 @@
     }
 
     function scrollToBottom(force = false) {
-      if (force || shouldAutoScroll) {
-        messagesScrollEl.scrollTop = messagesScrollEl.scrollHeight;
-      }
+      if (!force && (!shouldAutoScroll || isUserTouching)) return;
+      const targetTop = Math.max(0, messagesScrollEl.scrollHeight - messagesScrollEl.clientHeight);
+      if (!force && Math.abs(messagesScrollEl.scrollTop - targetTop) < 2) return;
+      isProgrammaticScroll = true;
+      messagesScrollEl.scrollTop = targetTop;
+      lastScrollTop = messagesScrollEl.scrollTop;
+      requestAnimationFrame(() => {
+        isProgrammaticScroll = false;
+      });
     }
+
+    messagesScrollEl.addEventListener(
+      "touchstart",
+      () => {
+        isUserTouching = true;
+      },
+      { passive: true }
+    );
+
+    messagesScrollEl.addEventListener(
+      "touchend",
+      () => {
+        isUserTouching = false;
+        shouldAutoScroll = isNearBottom();
+      },
+      { passive: true }
+    );
+
+    messagesScrollEl.addEventListener(
+      "touchcancel",
+      () => {
+        isUserTouching = false;
+      },
+      { passive: true }
+    );
+
+    messagesScrollEl.addEventListener(
+      "wheel",
+      (e) => {
+        if (e.deltaY < 0) {
+          shouldAutoScroll = false;
+        }
+      },
+      { passive: true }
+    );
 
     messagesScrollEl.addEventListener(
       "scroll",
       () => {
-        shouldAutoScroll = isNearBottom();
+        if (isProgrammaticScroll) return;
+        const currentTop = messagesScrollEl.scrollTop;
+        if (currentTop < lastScrollTop - 2) {
+          shouldAutoScroll = false;
+        } else {
+          shouldAutoScroll = isNearBottom();
+        }
+        lastScrollTop = currentTop;
       },
       { passive: true }
     );
@@ -1126,7 +1178,20 @@
       let turnReady = false;
       let turnBoards = null;
 
+      const renderWithCursor = (md) => {
+        const html = renderMarkdown(md);
+        const cursor = '<span class="typing-cursor"></span>';
+        if (html.endsWith("</li></ul>")) {
+          return html.slice(0, -10) + cursor + "</li></ul>";
+        }
+        if (html.endsWith("</h3>")) {
+          return html.slice(0, -5) + cursor + "</h3>";
+        }
+        return html + cursor;
+      };
+
       const finishTypingPromise = new Promise((resolve) => {
+        let prevScrollHeight = messagesScrollEl.scrollHeight;
         const timer = setInterval(() => {
           if (pendingChars.length > 0) {
             const step = pendingChars.length > 400
@@ -1134,8 +1199,12 @@
               : (Math.random() < 0.35 ? 1 : 2);
             displayedReply += pendingChars.slice(0, step);
             pendingChars = pendingChars.slice(step);
-            assistantDiv.innerHTML = renderMarkdown(displayedReply) + '<span class="typing-cursor"></span>';
-            scrollToBottom();
+            assistantDiv.innerHTML = renderWithCursor(displayedReply);
+            const nextHeight = messagesScrollEl.scrollHeight;
+            if (nextHeight !== prevScrollHeight) {
+              prevScrollHeight = nextHeight;
+              scrollToBottom();
+            }
           } else if (streamDone) {
             clearInterval(timer);
             if (!streamError && displayedReply) {
