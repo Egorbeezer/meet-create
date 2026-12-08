@@ -297,6 +297,61 @@
       gap: 8px;
     }
 
+    /* Template Picker */
+    .template-picker {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 2px;
+    }
+    .template-picker-hint {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .template-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+      gap: 10px;
+    }
+    .template-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 13px 14px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-family: inherit;
+      color: var(--text);
+      transition: background .15s, border-color .15s, transform .1s;
+    }
+    .template-card:hover {
+      background: var(--surface-2);
+      border-color: var(--muted);
+      transform: translateY(-1px);
+    }
+    .template-card.manual {
+      border-style: dashed;
+    }
+    .template-card-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      line-height: 1.3;
+    }
+    .template-card-meta {
+      font-size: 11.5px;
+      color: var(--muted);
+      font-weight: 500;
+    }
+    .template-card-desc {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.45;
+      margin-top: 2px;
+    }
+
     .typing-dots {
       display: inline-flex;
       align-items: center;
@@ -536,7 +591,78 @@
 
     const INITIAL_BOT_MESSAGE =
       "Привет! Я помогу подготовить ретроспективу по последнему спринту по методике Эстер Дерби и подберу подходящие доски Miro. Буду задавать по одному вопросу за шаг.\n\n" +
-      "**Шаг 1. Контекст:** Расскажи коротко о команде — сколько человек, формат работы и над каким продуктом вы работаете?";
+      "**Шаг 1. Контекст:** Выбери готовый шаблон команды ниже, чтобы сразу перейти к деталям спринта, или настрой всё вручную:";
+
+    const MANUAL_BOT_MESSAGE =
+      "Отлично, настроим вручную! Расскажи коротко о команде — сколько человек, формат работы и над каким продуктом вы работаете?";
+
+    const TEAM_TEMPLATES = [
+      {
+        id: "product-web",
+        name: "Продуктовая веб-команда",
+        meta: "6–8 чел. · Онлайн · 60 мин",
+        desc: "Кросс-функциональная команда, 2-недельные спринты, стори/баги, без перехода на личности.",
+        prompt:
+          "Используем готовый шаблон команды «Продуктовая веб-команда»:\n" +
+          "- Команда и продукт: 6–8 человек (разработка, QA, дизайн, PM), веб-продукт\n" +
+          "- Метаязык: 2-недельные спринты, задачи — стори и баги, заказчик — продакт\n" +
+          "- Формат и время: онлайн (Miro + видеозвонок), 60 минут\n" +
+          "- Табу-темы: не переходить на личности и не обсуждать зарплаты\n\n" +
+          "Эти параметры уже зафиксированы — не переспрашивай их, а сразу задай один вопрос о цели и событиях этого спринта."
+      },
+      {
+        id: "mobile",
+        name: "Мобильная команда",
+        meta: "7–10 чел. · Гибрид · 60 мин",
+        desc: "iOS/Android + бэк и QA, релизы в сторы, без ухода в решения руководства.",
+        prompt:
+          "Используем готовый шаблон команды «Мобильная команда»:\n" +
+          "- Команда и продукт: 7–10 человек (iOS, Android, бэкенд, QA), мобильное приложение\n" +
+          "- Метаязык: 2-недельные спринты, релизные поезда в сторы, фичи и хотфиксы\n" +
+          "- Формат и время: гибрид (часть в офисе, часть удалённо + Miro), 60 минут\n" +
+          "- Табу-темы: не уходить в решения руководства, на которые команда не влияет\n\n" +
+          "Эти параметры уже зафиксированы — не переспрашивай их, а сразу задай один вопрос о цели и событиях этого спринта."
+      },
+      {
+        id: "platform",
+        name: "Платформа / Backend Core",
+        meta: "5–7 чел. · Онлайн · 60 мин",
+        desc: "Инфраструктура и сервисы, техдолг, SLA и инциденты, фокус на текущем периоде.",
+        prompt:
+          "Используем готовый шаблон команды «Платформа / Backend Core»:\n" +
+          "- Команда и продукт: 5–7 человек (бэкенд / инфраструктура), внутренние сервисы и платформа\n" +
+          "- Метаязык: техдолг, инциденты, деплой, SLA и внутренние заказчики\n" +
+          "- Формат и время: онлайн (Miro + видеозвонок), 60 минут\n" +
+          "- Табу-темы: не застревать в старых проблемах, фокус на текущем периоде\n\n" +
+          "Эти параметры уже зафиксированы — не переспрашивай их, а сразу задай один вопрос о цели и событиях этого спринта."
+      },
+      {
+        id: "new-team",
+        name: "Новая команда / Старт",
+        meta: "4–7 чел. · Онлайн · 75 мин",
+        desc: "Одна из первых ретроспектив, простая структура и бережная атмосфера.",
+        prompt:
+          "Используем готовый шаблон команды «Новая команда / Старт»:\n" +
+          "- Команда и продукт: 4–7 человек, новая команда, проводим одну из первых совместных ретроспектив\n" +
+          "- Метаязык: простой понятный язык без сложного сленга\n" +
+          "- Формат и время: онлайн (Miro + видеозвонок), 75 минут\n" +
+          "- Табу-темы: избегаем жёсткой критики и слишком болезненных тем, важна безопасность\n\n" +
+          "Эти параметры уже зафиксированы — не переспрашивай их, а сразу задай один вопрос о цели и ключевых событиях этого спринта."
+      },
+      {
+        id: "support-kanban",
+        name: "Support / Канбан",
+        meta: "4–6 чел. · Онлайн · 45 мин",
+        desc: "Сервисная команда без спринтов, тикеты и SLA, компактный разбор без поиска виноватых.",
+        prompt:
+          "Используем готовый шаблон команды «Support / Канбан»:\n" +
+          "- Команда и продукт: 4–6 человек, сервисная / support команда\n" +
+          "- Метаязык: канбан без спринтов, задачи — тикеты и инциденты, фокус на SLA\n" +
+          "- Формат и время: онлайн (Miro + видеозвонок), компактный формат 45 минут\n" +
+          "- Табу-темы: без поиска виноватых в инцидентах, фокус на процессе\n\n" +
+          "Эти параметры уже зафиксированы — не переспрашивай их, а сразу задай один вопрос о цели и событиях последнего периода."
+      }
+    ];
 
     const INITIAL_QUICK_REPLIES = [
       "Команда разработки 5–7 чел., онлайн, веб-продукт",
@@ -586,6 +712,8 @@
         boards: [],
         quickReplies: [...INITIAL_QUICK_REPLIES],
         readyForExport: false,
+        modeChosen: null,
+        templateId: null,
       };
     }
 
@@ -679,6 +807,64 @@
       renderActiveSession();
     }
 
+    function renderTemplatePicker() {
+      const wrap = document.createElement("div");
+      wrap.className = "template-picker";
+
+      const grid = document.createElement("div");
+      grid.className = "template-grid";
+
+      TEAM_TEMPLATES.forEach((tpl) => {
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = "template-card";
+        card.innerHTML =
+          `<div class="template-card-title">${escapeHtml(tpl.name)}</div>` +
+          `<div class="template-card-meta">${escapeHtml(tpl.meta)}</div>` +
+          `<div class="template-card-desc">${escapeHtml(tpl.desc)}</div>`;
+        card.onclick = () => selectTeamTemplate(tpl);
+        grid.appendChild(card);
+      });
+
+      const manualCard = document.createElement("button");
+      manualCard.type = "button";
+      manualCard.className = "template-card manual";
+      manualCard.innerHTML =
+        `<div class="template-card-title">Настроить вручную</div>` +
+        `<div class="template-card-meta">С нуля · Пошагово</div>` +
+        `<div class="template-card-desc">Пройти все вопросы или описать свою команду свободным текстом.</div>`;
+      manualCard.onclick = () => chooseManualSetup();
+      grid.appendChild(manualCard);
+
+      wrap.appendChild(grid);
+      messagesEl.appendChild(wrap);
+    }
+
+    function selectTeamTemplate(tpl) {
+      if (isStreaming) return;
+      const s = getActiveSession();
+      s.modeChosen = "template";
+      s.templateId = tpl.id;
+      s.title = tpl.name;
+      const picker = messagesEl.querySelector(".template-picker");
+      if (picker) picker.remove();
+      renderTabs();
+      saveSessions();
+      usePrompt(tpl.prompt);
+    }
+
+    function chooseManualSetup() {
+      if (isStreaming) return;
+      const s = getActiveSession();
+      s.modeChosen = "manual";
+      s.templateId = null;
+      s.history = [{ role: "assistant", content: MANUAL_BOT_MESSAGE }];
+      s.quickReplies = [...INITIAL_QUICK_REPLIES];
+      saveSessions();
+      renderActiveSession();
+      inputEl.focus();
+    }
+
     function renderActiveSession() {
       const s = getActiveSession();
       shouldAutoScroll = true;
@@ -694,7 +880,14 @@
           appendResultCard(s.boards);
         }
       });
-      renderQuickReplies(s.quickReplies || []);
+
+      const hasUserTurns = s.history.some((m) => m.role === "user");
+      if (!hasUserTurns && !s.modeChosen) {
+        renderTemplatePicker();
+        clearQuickReplies();
+      } else {
+        renderQuickReplies(s.quickReplies || []);
+      }
       scrollToBottom(true);
     }
 
@@ -889,9 +1082,15 @@
       autoResizeInput();
       clearQuickReplies();
 
-      // Авто-название вкладки по первому ответу пользователя
+      const picker = messagesEl.querySelector(".template-picker");
+      if (picker) picker.remove();
+      if (!session.modeChosen) {
+        session.modeChosen = "manual";
+      }
+
+      // Авто-название вкладки по первому ответу пользователя (если не выбран шаблон)
       const hasUserTurns = session.history.some((m) => m.role === "user");
-      if (!hasUserTurns) {
+      if (!hasUserTurns && !session.templateId) {
         session.title = text.length > 26 ? text.slice(0, 26).trim() + "…" : text;
         renderTabs();
       }

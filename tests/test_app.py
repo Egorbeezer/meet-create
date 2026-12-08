@@ -25,6 +25,18 @@ class TestMeetCrestApp(unittest.TestCase):
             self.assertIn("scrollToBottom", html)
             self.assertIn('messagesScrollEl.addEventListener(\n      "scroll"', html)
 
+    def test_index_contains_team_template_picker(self) -> None:
+        with TestClient(app) as client:
+            resp = client.get("/")
+            self.assertEqual(resp.status_code, 200)
+            html = resp.text
+            self.assertIn("TEAM_TEMPLATES", html)
+            self.assertIn("renderTemplatePicker", html)
+            self.assertIn("selectTeamTemplate", html)
+            self.assertIn("chooseManualSetup", html)
+            self.assertIn("Настроить вручную", html)
+            self.assertIn("Продуктовая веб-команда", html)
+
     def test_health_and_board_search(self) -> None:
         with TestClient(app) as client:
             health = client.get("/api/health")
