@@ -85,6 +85,57 @@ class TestMeetCrestApp(unittest.TestCase):
                 self.assertNotIn("<retro_ready", body)
                 self.assertNotIn("<quick_replies", body)
 
+    def test_parse_artifacts_bundle_and_export_endpoints(self) -> None:
+        from agent.facilitator import parse_artifacts_bundle
+
+        raw = (
+            "===MIRO_PROMPT===\n"
+            "Создай доску Ретро (60 мин): Фрейм 1 (5 мин), Фрейм 2 (15 мин)\n"
+            "===FACILITATOR_SCRIPT===\n"
+            "# Инструкция для фасилитатора\n"
+            "- **Тайминг**: `00:00 – 00:05 (5 мин)`\n"
+        )
+        miro_p, script_md = parse_artifacts_bundle(raw)
+        self.assertIn("Фрейм 1 (5 мин)", miro_p)
+        self.assertIn("# Инструкция для фасилитатора", script_md)
+
+        with TestClient(app) as client:
+            facilitator = state["facilitator"]
+            with patch.object(
+                facilitator.llm,
+                "chat",
+                new=AsyncMock(return_value=raw),
+            ) as mock_chat:
+                resp = client.post(
+                    "/api/export/miro-prompt",
+                    json={"history": [{"role": "user", "content": "60 мин онлайн"}], "boards": []},
+                )
+                self.assertEqual(resp.status_code, 200)
+                data = resp.json()
+                self.assertIn("Фрейм 1 (5 мин)", data["prompt"])
+                self.assertIn("# Инструкция для фасилитатора", data["script_md"])
+                self.assertEqual(mock_chat.call_count, 1)
+
+                # Проверяем содержимое системного промпта на ключевые правила связности
+                sys_prompt = mock_chat.call_args[0][0][0]["content"]
+                self.assertIn("Dot-voting", sys_prompt)
+                self.assertIn("[ПРИМЕР]", sys_prompt)
+                self.assertIn("табу", sys_prompt.lower())
+
+                resp2 = client.post(
+                    "/api/export/facilitator-script",
+                    json={"history": [{"role": "user", "content": "60 мин онлайн"}], "boards": []},
+                )
+                self.assertEqual(resp2.status_code, 200)
+                data2 = resp2.json()
+                self.assertIn("# Инструкция для фасилитатора", data2["script_md"])
+                self.assertIn("Фрейм 1 (5 мин)", data2["miro_prompt"])
+
+    def test_index_caches_both_artifacts_on_export(self) -> None:
+        with TestClient(app) as client:
+            html = client.get("/").text
+            self.assertIn("if (data.script_md) s.facilitatorScript = data.script_md;", html)
+
 
 if __name__ == "__main__":
     unittest.main()

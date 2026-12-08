@@ -993,7 +993,9 @@
           saveSessions();
           openModal("Инструкция для фасилитатора (.md)", s.facilitatorScript, true);
         } else {
+          if (data.filename) currentExportFilename = data.filename;
           s.miroPrompt = data.prompt || "";
+          if (data.script_md) s.facilitatorScript = data.script_md;
           saveSessions();
           openModal("Готовый промт для создания доски в Miro", s.miroPrompt, false);
         }

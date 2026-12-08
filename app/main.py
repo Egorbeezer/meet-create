@@ -224,8 +224,12 @@ async def export_miro_prompt(req: ExportRequest) -> dict[str, str]:
             "ретроспектива спринта",
         )
         boards = facilitator.retrieve_boards(history_dicts[:-1], last_user, top_k=3)
-    prompt_text = await facilitator.generate_miro_build_prompt(history_dicts, boards)
-    return {"prompt": prompt_text}
+    bundle = await facilitator.generate_artifacts_bundle(history_dicts, boards)
+    return {
+        "prompt": bundle["miro_prompt"],
+        "script_md": bundle["facilitator_script"],
+        "filename": "retro_facilitator_script.md",
+    }
 
 
 @app.post("/api/export/facilitator-script")
@@ -241,7 +245,12 @@ async def export_facilitator_script(req: ExportRequest) -> dict[str, str]:
         boards = facilitator.retrieve_boards(history_dicts[:-1], last_user, top_k=3)
     miro_prompt = (req.miro_prompt or "").strip()
     if not miro_prompt:
-        miro_prompt = await facilitator.generate_miro_build_prompt(history_dicts, boards)
+        bundle = await facilitator.generate_artifacts_bundle(history_dicts, boards)
+        return {
+            "script_md": bundle["facilitator_script"],
+            "filename": "retro_facilitator_script.md",
+            "miro_prompt": bundle["miro_prompt"],
+        }
     script_md = await facilitator.generate_facilitator_script(
         history_dicts, boards, miro_prompt=miro_prompt
     )
