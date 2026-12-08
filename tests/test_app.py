@@ -246,6 +246,14 @@ class TestMeetCrestApp(unittest.TestCase):
                 self.assertIn("00:00 – 00:05 (5 мин)", data["script_md"])
                 self.assertIn("выставить вручную", data["prompt"])
 
+    def test_index_pins_header_on_mobile(self) -> None:
+        with TestClient(app) as client:
+            html = client.get("/").text
+            self.assertIn("height: 100dvh;", html)
+            self.assertIn("overflow: hidden;", html)
+            self.assertIn("overscroll-behavior: none;", html)
+            self.assertIn("position: sticky;", html)
+
 
 if __name__ == "__main__":
     unittest.main()
