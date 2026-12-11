@@ -61,7 +61,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="Мит-Крит",
-    description="Сервис сборки ретроспектив на базе 77 шаблонов Miro и методики Эстер Дерби.",
+    description="Сервис сборки ретроспектив на базе 77 шаблонов Miro и 5 этапов ретроспективы.",
     version="1.0.0",
     lifespan=lifespan,
 )

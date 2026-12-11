@@ -385,6 +385,19 @@ class TestMeetCrestApp(unittest.TestCase):
                 self.assertIn("Обзор Action Items с прошлой ретроспективы", script_sys)
                 self.assertIn("в процессе", script_sys.lower())
 
+    def test_no_esther_derby_mentions(self) -> None:
+        files_to_check = [
+            BASE_DIR / "retro.md",
+            BASE_DIR / "agent" / "facilitator.py",
+            BASE_DIR / "app" / "main.py",
+            BASE_DIR / "app" / "static" / "index.html",
+            BASE_DIR / "data" / "boards_enriched.json",
+        ]
+        for path in files_to_check:
+            content = path.read_text(encoding="utf-8").lower()
+            self.assertNotIn("эстер", content, f"Найдено упоминание в {path}")
+            self.assertNotIn("дерби", content, f"Найдено упоминание в {path}")
+
 
 if __name__ == "__main__":
     unittest.main()
