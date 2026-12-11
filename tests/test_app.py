@@ -262,6 +262,129 @@ class TestMeetCrestApp(unittest.TestCase):
             self.assertIn("overflow-anchor: none;", html)
             self.assertIn("renderWithCursor", html)
 
+    def test_index_sends_prev_quick_replies(self) -> None:
+        with TestClient(app) as client:
+            html = client.get("/").text
+            self.assertIn("prev_quick_replies: prevQuickReplies", html)
+            self.assertIn("session.quickReplies = [];", html)
+
+    def test_quick_replies_no_duplication_across_questions(self) -> None:
+        from agent.facilitator import (
+            INITIAL_TEAM_CONTEXT_REPLIES,
+            fallback_quick_replies,
+            sanitize_quick_replies,
+        )
+
+        history = [
+            {"role": "assistant", "content": "Расскажи о команде."},
+            {"role": "user", "content": "Команда разработки 5–7 чел., онлайн, веб-продукт"},
+        ]
+        question = (
+            "Зафиксировал уточнение: онлайн, веб-продукт, 5–7 человек.\n\n"
+            "**Вопрос:** Насколько команда открыто говорит об усталости — "
+            "свободно делится или держится сдержанно и осторожно?"
+        )
+
+        # 1) Fallback на вопрос про усталость/открытость не должен падать в стартовые чипсы про команду
+        fb = fallback_quick_replies(question, history=history)
+        self.assertTrue(len(fb) >= 4)
+        for init_opt in INITIAL_TEAM_CONTEXT_REPLIES:
+            self.assertNotIn(init_opt, fb)
+
+        # 2) Даже если LLM вернула старые чипсы или дубли, sanitize_quick_replies их вырезает
+        sanitized = sanitize_quick_replies(
+            options=[
+                "Команда разработки 5–7 чел., онлайн, веб-продукт",
+                "Кросс-функциональная команда 8–10 чел., гибрид",
+                "Говорят открыто и честно, уровень доверия высокий",
+                "Говорят открыто и честно, уровень доверия высокий",  # дубль
+            ],
+            assistant_text=question,
+            history=history,
+            user_message="Команда разработки 5–7 чел., онлайн, веб-продукт",
+            prev_quick_replies=INITIAL_TEAM_CONTEXT_REPLIES,
+        )
+        self.assertNotIn("Команда разработки 5–7 чел., онлайн, веб-продукт", sanitized)
+        self.assertNotIn("Кросс-функциональная команда 8–10 чел., гибрид", sanitized)
+        self.assertEqual(len(sanitized), len(set(sanitized)))
+        self.assertGreaterEqual(len(sanitized), 2)
+
+        # 3) Интеграционный тест /api/chat/stream: повторённые с прошлого шага кнопки заменяются
+        async def fake_stream_repeated():
+            yield (
+                "Зафиксировал контекст.\n\n"
+                "**Вопрос:** Насколько команда открыто говорит об усталости?\n"
+                '<quick_replies>["Команда разработки 5–7 чел., онлайн, веб-продукт", '
+                '"Кросс-функциональная команда 8–10 чел., гибрид"]</quick_replies>'
+            )
+
+        with TestClient(app) as client:
+            facilitator = state["facilitator"]
+            with patch.object(
+                facilitator,
+                "reply_stream",
+                new=AsyncMock(return_value=([], fake_stream_repeated())),
+            ):
+                resp = client.post(
+                    "/api/chat/stream",
+                    json={
+                        "message": "Команда разработки 5–7 чел., онлайн, веб-продукт",
+                        "history": history,
+                        "top_k": 3,
+                        "prev_quick_replies": INITIAL_TEAM_CONTEXT_REPLIES,
+                    },
+                )
+                self.assertEqual(resp.status_code, 200)
+                body = resp.text
+                self.assertIn("event: quick_replies", body)
+                self.assertNotIn("Кросс-функциональная команда 8–10 чел., гибрид", body)
+                self.assertIn("доверия", body.lower())
+
+    def test_previous_action_items_review_in_all_generations(self) -> None:
+        from agent.facilitator import validate_artifacts_consistency
+
+        # Проверяем, что валидатор ловит отсутствие стартового блока прошлых Action Items в полном сценарии
+        full_spec = {
+            "total_minutes": 60,
+            "frames": [
+                {"index": 1, "title": "Задать тон", "minutes": 5},
+                {"index": 2, "title": "Собрать данные", "minutes": 20},
+                {"index": 3, "title": "Осмыслить", "minutes": 15},
+                {"index": 4, "title": "Решить что делать", "minutes": 15},
+                {"index": 5, "title": "Закрыть ретро", "minutes": 5},
+            ],
+        }
+        issues = validate_artifacts_consistency(
+            full_spec,
+            "Фрейм 1 (5 мин), Фрейм 2 (20 мин), Фрейм 3 (15 мин), Фрейм 4 (15 мин), Фрейм 5 (5 мин).",
+            "- **Тайминг**: `00:00 – 00:05 (5 мин)`\n"
+            "- **Тайминг**: `00:05 – 00:25 (20 мин)`\n"
+            "- **Тайминг**: `00:25 – 00:40 (15 мин)`\n"
+            "- **Тайминг**: `00:40 – 00:55 (15 мин)`\n"
+            "- **Тайминг**: `00:55 – 01:00 (5 мин)`\n",
+        )
+        self.assertTrue(any("прошлой ретроспективы" in i for i in issues))
+
+        # Проверяем, что оба автономных генератора (miro_build_prompt и facilitator_script) тоже содержат требование блока
+        with TestClient(app) as client:
+            facilitator = state["facilitator"]
+            with patch.object(
+                facilitator.llm,
+                "chat",
+                new=AsyncMock(return_value="ok"),
+            ) as mock_chat:
+                import asyncio
+
+                asyncio.run(facilitator.generate_miro_build_prompt([], []))
+                miro_sys = mock_chat.call_args[0][0][0]["content"]
+                self.assertIn("Обзор Action Items с прошлой ретроспективы", miro_sys)
+                self.assertIn("В процессе", miro_sys)
+
+                asyncio.run(facilitator.generate_facilitator_script([], [], miro_prompt="test"))
+                script_sys = mock_chat.call_args[0][0][0]["content"]
+                self.assertIn("Обзор Action Items с прошлой ретроспективы", script_sys)
+                self.assertIn("в процессе", script_sys.lower())
+
 
 if __name__ == "__main__":
     unittest.main()

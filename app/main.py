@@ -35,6 +35,7 @@ from agent.facilitator import (  # noqa: E402
     fallback_quick_replies,
     filter_final_quick_replies,
     looks_like_final_scenario,
+    sanitize_quick_replies,
 )
 from agent.llm_client import LLMClient  # noqa: E402
 from rag import get_board_store  # noqa: E402
@@ -78,6 +79,7 @@ class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1)
     history: list[ChatMessage] = Field(default_factory=list)
     top_k: int = Field(default=4, ge=1, le=10)
+    prev_quick_replies: list[str] = Field(default_factory=list)
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -189,10 +191,14 @@ async def chat_stream(req: ChatRequest) -> StreamingResponse:
                 yield f"event: boards\ndata: {json.dumps(boards, ensure_ascii=False)}\n\n"
                 yield f"event: ready\ndata: {json.dumps({'ready': True}, ensure_ascii=False)}\n\n"
 
-            if not options:
-                options = fallback_quick_replies(clean_text)
-            if is_ready and options:
-                options = filter_final_quick_replies(options)
+            options = sanitize_quick_replies(
+                options=options,
+                assistant_text=clean_text,
+                history=history_dicts,
+                user_message=req.message,
+                is_ready=is_ready,
+                prev_quick_replies=req.prev_quick_replies,
+            )
             if options:
                 yield f"event: quick_replies\ndata: {json.dumps(options, ensure_ascii=False)}\n\n"
 
